@@ -1,0 +1,113 @@
+import React from 'react';
+import { ShieldCheck, Heart, Sparkles } from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
+
+interface FooterProps {
+  onOpenFunnel: () => void;
+}
+
+export const Footer: React.FC<FooterProps> = ({ onOpenFunnel }) => {
+  return (
+    <footer className="bg-[#F9FBF9] text-[#1B3E09] pt-16 pb-24 md:pb-16 border-t border-[#1B3E09]/[0.06] text-xs">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-[#1B3E09]/[0.06]">
+          {/* Col 1: Brand */}
+          <div className="md:col-span-5 space-y-4">
+            <div className="flex items-center gap-3">
+              <BrandLogo size="sm" />
+              <span className="font-black text-lg text-[#1B3E09] tracking-tight">Fitbymacro</span>
+              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-[#EBF3EC] text-[#1B3E09] border border-[#1B3E09]/[0.06]">
+                WhatsApp AI
+              </span>
+            </div>
+            <p className="text-[#1B3E09]/75 text-xs sm:text-sm leading-relaxed max-w-sm font-medium">
+              Effortless calorie and macro tracking built directly into the messaging app you already use every day. Snap photos, record voice notes, and hit your nutrition goals without friction.
+            </p>
+            <div className="flex items-center gap-2 text-[#1B3E09]/80 text-xs font-semibold">
+              <ShieldCheck className="w-4 h-4 text-[#1B3E09]" />
+              <span>Bank-level 256-bit encryption • 100% private conversations</span>
+            </div>
+          </div>
+
+          {/* Col 2: Navigation Links */}
+          <div className="md:col-span-2 space-y-3">
+            <span className="text-[#1B3E09] font-black uppercase tracking-wider text-xs block">
+              Navigation
+            </span>
+            <ul className="space-y-2 text-[#1B3E09]/80 font-semibold">
+              <li>
+                <a href="#interactive-whatsapp-phone-container" className="hover:text-[#1B3E09] transition-colors">
+                  How It Works
+                </a>
+              </li>
+              <li>
+                <a href="#macro-calculator" className="hover:text-[#1B3E09] transition-colors">
+                  BMR Calculator
+                </a>
+              </li>
+              <li>
+                <a href="#pricing" className="hover:text-[#1B3E09] transition-colors">
+                  Pricing Tiers
+                </a>
+              </li>
+              <li>
+                <a href="#faq" className="hover:text-[#1B3E09] transition-colors">
+                  FAQ
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          {/* Col 3: Plan Features */}
+          <div className="md:col-span-2 space-y-3">
+            <span className="text-[#1B3E09] font-black uppercase tracking-wider text-xs block">
+              Features
+            </span>
+            <ul className="space-y-2 text-[#1B3E09]/80 font-semibold">
+              <li>Photo Macro Recognition</li>
+              <li>Voice Note Transcription</li>
+              <li>Daily Target Summaries</li>
+              <li>Restaurant Food Match</li>
+              <li>Human Nutritionist Chat</li>
+            </ul>
+          </div>
+
+          {/* Col 4: Conversion Box */}
+          <div className="md:col-span-3 bg-[#EBF3EC] rounded-2xl p-5 border border-[#1B3E09]/[0.06] space-y-3 shadow-sm">
+            <span className="text-xs font-black text-[#1B3E09] uppercase tracking-wider flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-[#1B3E09]" />
+              <span>Ready to transform?</span>
+            </span>
+            <p className="text-xs text-[#1B3E09]/75 font-medium leading-relaxed">
+              Start your 5-day free trial on WhatsApp right now. No payment information required.
+            </p>
+            <button
+              onClick={onOpenFunnel}
+              className="w-full py-2.5 px-3 rounded-xl font-black text-xs text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white transition-all cursor-pointer shadow-md active:scale-[0.98]"
+            >
+              Start 5-Day Free Trial
+            </button>
+          </div>
+        </div>
+
+        {/* Bottom Legal & Trademark Disclaimers */}
+        <div className="pt-8 flex flex-col md:flex-row items-center justify-between gap-4 text-[11px] text-[#1B3E09]/60 font-semibold text-center md:text-left">
+          <p>© {new Date().getFullYear()} Fitbymacro Inc. All rights reserved.</p>
+          <div className="flex flex-wrap justify-center gap-4">
+            <span className="hover:text-[#1B3E09] cursor-pointer">Privacy Policy</span>
+            <span>•</span>
+            <span className="hover:text-[#1B3E09] cursor-pointer">Terms of Service</span>
+            <span>•</span>
+            <span className="hover:text-[#1B3E09] cursor-pointer">Security</span>
+            <span>•</span>
+            <span className="hover:text-[#1B3E09] cursor-pointer">Dietary Disclaimer</span>
+          </div>
+        </div>
+
+        <div className="mt-4 text-[10px] text-[#1B3E09]/50 text-center leading-relaxed max-w-4xl mx-auto">
+          Disclaimer: WhatsApp is a registered trademark of Meta Platforms, Inc. Fitbymacro is an independent nutrition service integrating via official WhatsApp Business APIs. Nutritional estimates are for informational purposes.
+        </div>
+      </div>
+    </footer>
+  );
+};

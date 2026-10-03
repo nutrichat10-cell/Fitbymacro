@@ -1,0 +1,56 @@
+import React from 'react';
+import { ArrowRight, CheckCircle2, MessageCircle } from 'lucide-react';
+
+interface FinalCtaSectionProps {
+  onOpenFunnel: () => void;
+}
+
+export const FinalCtaSection: React.FC<FinalCtaSectionProps> = ({ onOpenFunnel }) => {
+  return (
+    <section className="py-20 md:py-28 bg-[#F9FBF9] border-t border-[#1B3E09]/[0.06] relative overflow-hidden">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+        <div className="bg-[#1B3E09] rounded-3xl p-8 sm:p-14 shadow-[0_20px_60px_-15px_rgba(27,62,9,0.25)] border border-white/[0.08] text-center space-y-6">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#142E07] text-[#EBF3EC] border border-[#EBF3EC]/10 text-xs font-semibold">
+            <MessageCircle className="w-3.5 h-3.5 text-[#EBF3EC]" />
+            <span>No App Download Required</span>
+          </div>
+
+          <h2 className="text-3xl sm:text-4xl md:text-5xl font-black text-white tracking-tight leading-tight">
+            Your nutrition tracker is already in your pocket.
+          </h2>
+
+          <p className="text-base sm:text-lg text-[#EBF3EC]/85 max-w-xl mx-auto leading-relaxed">
+            Just send what you ate. Fitbymacro does the rest.
+          </p>
+
+          <div className="pt-3 flex flex-col sm:flex-row items-center justify-center gap-4">
+            <button
+              onClick={onOpenFunnel}
+              className="w-full sm:w-auto px-8 py-4 rounded-2xl text-base sm:text-lg font-black text-[#1B3E09] bg-[#EBF3EC] hover:bg-white active:scale-[0.98] transition-all shadow-xl shadow-[#1B3E09]/20 flex items-center justify-center gap-2.5 cursor-pointer group border border-[#1B3E09]/[0.06]"
+            >
+              <span>Start 5-Day Free Trial</span>
+              <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+            </button>
+          </div>
+
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-4 text-xs font-semibold text-[#EBF3EC]">
+            <span className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#EBF3EC]" />
+              <span className="text-white">5-day free trial</span>
+            </span>
+            <span>•</span>
+            <span className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#EBF3EC]" />
+              <span className="text-white">No credit card needed</span>
+            </span>
+            <span>•</span>
+            <span className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#EBF3EC]" />
+              <span className="text-white">Cancel anytime</span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};
