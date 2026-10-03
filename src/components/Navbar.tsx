@@ -15,9 +15,15 @@ import { BrandLogo } from './BrandLogo';
 interface NavbarProps {
   onOpenFunnel: () => void;
   onOpenPersonalDashboard?: () => void;
+  onOpenDashboardAccess?: () => void;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({ onOpenFunnel, onOpenPersonalDashboard }) => {
+export const Navbar: React.FC<NavbarProps> = ({
+  onOpenFunnel,
+  onOpenPersonalDashboard,
+  onOpenDashboardAccess,
+}) => {
+  const handleDashboardAccess = onOpenDashboardAccess || onOpenPersonalDashboard;
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -84,12 +90,13 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenFunnel, onOpenPersonalDash
             >
               FAQ
             </a>
-            {onOpenPersonalDashboard && (
+            {handleDashboardAccess && (
               <button
                 id="nav-personal-dashboard-link"
                 type="button"
-                onClick={onOpenPersonalDashboard}
+                onClick={handleDashboardAccess}
                 className="hover:text-[#1B3E09] transition-colors px-3 py-1.5 rounded-lg hover:bg-[#EBF3EC] inline-flex items-center gap-1.5 cursor-pointer font-bold text-sm text-[#1B3E09]/85"
+                title="Personal Dashboard"
               >
                 <Key className="w-3.5 h-3.5 text-[#1B3E09]" />
                 <span>Personal Dashboard</span>
@@ -208,12 +215,12 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenFunnel, onOpenPersonalDash
                 <ChevronRight className="w-4 h-4 text-[#1B3E09]/30 group-hover:text-[#1B3E09] group-hover:translate-x-0.5 transition-all" />
               </a>
 
-              {onOpenPersonalDashboard && (
+              {handleDashboardAccess && (
                 <button
                   type="button"
                   onClick={() => {
                     closeDrawer();
-                    onOpenPersonalDashboard();
+                    handleDashboardAccess();
                   }}
                   className="flex items-center justify-between px-3 py-3 rounded-2xl hover:bg-[#EBF3EC]/40 text-[#1B3E09] transition-all group w-full text-left cursor-pointer"
                 >

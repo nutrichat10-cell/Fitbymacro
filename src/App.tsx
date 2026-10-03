@@ -36,18 +36,19 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // View state: 'login' | 'landing' | 'dashboard'
-  // Defaults to 'login' so the user directly sees the requested "Go back to main website" button on the Access Your Dashboard page
+  // View state: 'landing' | 'login' | 'dashboard'
+  // When opening the website (fitbymacro.com) it defaults to 'landing' starting from the top
   const [currentView, setCurrentView] = useState<'landing' | 'login' | 'dashboard'>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const view = params.get('view');
-      if (view === 'landing') return 'landing';
-      if (view === 'dashboard') return 'dashboard';
+      const token = params.get('token');
+      if (token) return 'dashboard';
       if (view === 'login') return 'login';
-      if (params.get('token')) return 'dashboard';
+      if (view === 'dashboard') return 'dashboard';
+      if (view === 'landing') return 'landing';
     }
-    return 'login';
+    return 'landing';
   });
 
   // Read ?token=... from URL on initial load and handle browser back/forward
@@ -58,6 +59,46 @@ export function App() {
     }
     return null;
   });
+
+  // Ensure the website starts from the very beginning on OpeningScreen.tsx by default
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    // Disable automatic browser scroll restoration so reload/reopen always starts at the very beginning
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const view = params.get('view');
+    const token = params.get('token');
+
+    // Only when NOT explicitly accessing personal dashboard via ?view=login or ?token=...
+    if (!token && view !== 'login' && view !== 'dashboard') {
+      // Clean up any lingering query params (?view=landing) or hash anchors (#macro-calculator)
+      if (window.location.search || window.location.hash) {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+
+      // Guarantee immediate placement at the very beginning (0, 0)
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+
+      // Small secondary frame to catch any late layout/font adjustments
+      requestAnimationFrame(() => {
+        window.scrollTo(0, 0);
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+      });
+
+      const timer = setTimeout(() => {
+        window.scrollTo(0, 0);
+      }, 50);
+
+      return () => clearTimeout(timer);
+    }
+  }, []);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -74,6 +115,14 @@ export function App() {
         setCurrentView('dashboard');
       } else {
         setCurrentView('landing');
+        if (window.location.hash) {
+          const el = document.getElementById(window.location.hash.replace('#', ''));
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth' });
+          }
+        } else {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
       }
     };
 
@@ -96,45 +145,75 @@ export function App() {
   const handleOpenDashboard = (token: string) => {
     setDashboardToken(token);
     setCurrentView('dashboard');
-    updateUrlParam('token', token);
-    updateUrlParam('view', null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('token', token);
+      url.searchParams.delete('view');
+      url.hash = '';
+      window.history.pushState({}, '', url.pathname + url.search);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handleBackToLanding = () => {
     setDashboardToken(null);
     setCurrentView('landing');
-    updateUrlParam('token', null);
-    updateUrlParam('view', 'landing');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('token');
+      url.searchParams.delete('view');
+      url.hash = '';
+      window.history.pushState({}, '', url.pathname);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handleLoginSuccess = (phone: string) => {
     setUserPhone(phone);
     setCurrentView('dashboard');
-    updateUrlParam('view', 'dashboard');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('view', 'dashboard');
+      url.hash = '';
+      window.history.pushState({}, '', url.pathname + url.search);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handleLogout = () => {
     setUserPhone(null);
     setDashboardToken(null);
     setCurrentView('landing');
-    updateUrlParam('token', null);
-    updateUrlParam('view', 'landing');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('token');
+      url.searchParams.delete('view');
+      url.hash = '';
+      window.history.pushState({}, '', url.pathname);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handleGoBackToLanding = () => {
     setCurrentView('landing');
-    updateUrlParam('view', 'landing');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('view');
+      url.hash = '';
+      window.history.pushState({}, '', url.pathname);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handleOpenLogin = () => {
     setCurrentView('login');
-    updateUrlParam('view', 'login');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('view', 'login');
+      url.hash = '';
+      window.history.pushState({}, '', url.pathname + url.search);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handleOpenFunnel = (prefill?: Partial<OnboardingData> | unknown) => {

@@ -30,7 +30,7 @@ export const OpeningScreen: React.FC<OpeningScreenProps> = ({ onExplore }) => {
       id="opening-screen"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className="relative w-full min-h-screen bg-[#000000] text-white flex flex-col justify-between overflow-hidden select-none"
+      className="relative w-full min-h-screen min-h-[100dvh] bg-[#000000] text-white flex flex-col justify-between overflow-hidden select-none"
     >
       {/* ATMOSPHERIC AURORA LIGHTING (Inspired by the reference image, rendered in #A8C9B0) */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">

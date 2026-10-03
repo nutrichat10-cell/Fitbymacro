@@ -55,6 +55,11 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFunnel }) => {
                   FAQ
                 </a>
               </li>
+              <li>
+                <a href="/?view=login" className="hover:text-[#1B3E09] transition-colors font-bold">
+                  Personal Dashboard
+                </a>
+              </li>
             </ul>
           </div>
 

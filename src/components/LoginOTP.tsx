@@ -65,7 +65,7 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack }) 
         {/* Header */}
         <div className="text-left mb-6 space-y-1.5">
           <h1 className="text-2xl font-black text-[#1B3E09] tracking-tight">
-            {step === 'phone' ? 'Dashboard Access' : 'Enter 4-Digit Code'}
+            {step === 'phone' ? 'Personal Dashboard' : 'Enter 4-Digit Code'}
           </h1>
           <p className="text-[#1B3E09]/70 text-xs font-medium leading-relaxed">
             {step === 'phone' ? (
