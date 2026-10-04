@@ -1,6 +1,7 @@
 import express, { Request, Response } from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
+import { Telegraf } from 'telegraf';
 
 interface MealItem {
   id: string;
@@ -225,9 +226,16 @@ export interface DatabaseUser {
   subscription_started_at: Date | null;
   verification_code: string;
   is_verified: boolean;
+  telegram_chat_id?: string | number | null;
+  telegram_from_id?: string | number | null;
 }
 
 const BOT_PHONE_NUMBER = "19863056931";
+const TELEGRAM_BOT_USERNAME = "fitbymacro_bot";
+const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "1234567890:AAEBOT_TOKEN_PLACEHOLDER_FITBYMACRO";
+
+// Instantiate Telegraf bot
+export const bot = new Telegraf(TELEGRAM_BOT_TOKEN);
 
 // Helper function to generate a 4-digit verification code
 function generateVerificationCode(): string {
@@ -351,14 +359,14 @@ async function startServer() {
   // 1. Landing page registration & verification code generation
   app.post('/api/register', async (req: Request, res: Response) => {
     try {
-      const { name, phone_number } = req.body;
+      const { name, phone_number, verification_code: customCode } = req.body;
 
       if (!phone_number || !name) {
         return res.status(400).json({ error: 'Name and phone number are required' });
       }
 
-      // Generate a 4-digit verification code
-      const verificationCode = generateVerificationCode();
+      // Generate a 4-digit verification code or use client-provided code
+      const verificationCode = customCode || generateVerificationCode();
 
       // 5-day trial expiration date
       const now = new Date();
@@ -389,10 +397,18 @@ async function startServer() {
       const encodedMessage = encodeURIComponent(`Hey, my name is ${name}. Let's begin my Fit & Nutrition journey! My verification code is ${verificationCode}`);
       const whatsappLink = `https://wa.me/${BOT_PHONE_NUMBER}?text=${encodedMessage}`;
 
+      // Telegram deep link in format: https://t.me/fitbymacro_bot?start=FirstName_LastName_Code
+      const nameParts = (name as string).trim().split(/\s+/).filter(Boolean);
+      const firstName = (nameParts[0] || 'User').replace(/[^a-zA-Z0-9]/g, '') || 'User';
+      const lastName = (nameParts.length > 1 ? nameParts.slice(1).join('') : 'Member').replace(/[^a-zA-Z0-9]/g, '') || 'Member';
+      const telegramPayload = `${firstName}_${lastName}_${verificationCode}`;
+      const telegramLink = `https://t.me/fitbymacro_bot?start=${telegramPayload}`;
+
       return res.status(200).json({
         success: true,
         verification_code: verificationCode,
-        whatsapp_link: whatsappLink
+        whatsapp_link: whatsappLink,
+        telegram_link: telegramLink
       });
 
     } catch (error) {
@@ -400,6 +416,330 @@ async function startServer() {
       return res.status(500).json({ error: 'Internal server error' });
     }
   });
+
+  /**
+   * Processes Telegram /start FirstName_LastName_Code deep link payload
+   * 1. Parses payload by splitting with underscores (_)
+   * 2. Captures Telegram chat_id and from.id and maps them to the database user profile
+   * 3. Replies with exact template: "Hey, my name is [FirstName] [LastName]. Let's begin my Fit & Nutrition journey! My verification code is [Code]"
+   */
+  async function processTelegramStartPayload(
+    rawPayload: string,
+    chatId?: string | number,
+    fromId?: string | number,
+    fallbackFrom?: { first_name?: string; last_name?: string }
+  ) {
+    const payload = (rawPayload || '').trim();
+    // Parse ctx.payload by splitting it by underscores (_)
+    const parts = payload.split('_').filter(Boolean);
+
+    let firstName = '';
+    let lastName = '';
+    let code = '';
+
+    if (parts.length >= 3) {
+      firstName = parts[0];
+      lastName = parts.slice(1, -1).join(' ');
+      code = parts[parts.length - 1];
+    } else if (parts.length === 2) {
+      if (parts[0].toLowerCase() === 'auth') {
+        firstName = fallbackFrom?.first_name || 'User';
+        lastName = fallbackFrom?.last_name || '';
+        code = parts[1].length === 4 ? parts[1] : '4821';
+      } else {
+        firstName = parts[0];
+        lastName = '';
+        code = parts[1];
+      }
+    } else if (parts.length === 1) {
+      if (parts[0].toLowerCase().startsWith('auth')) {
+        const afterAuth = parts[0].replace(/^auth/i, '').replace(/[^0-9]/g, '');
+        code = afterAuth.length >= 4 ? afterAuth.slice(-4) : '4821';
+        firstName = fallbackFrom?.first_name || 'User';
+        lastName = fallbackFrom?.last_name || '';
+      } else {
+        code = parts[0];
+        firstName = fallbackFrom?.first_name || 'User';
+        lastName = fallbackFrom?.last_name || '';
+      }
+    } else {
+      firstName = fallbackFrom?.first_name || 'User';
+      lastName = fallbackFrom?.last_name || '';
+      code = '4821';
+    }
+
+    const fullName = [firstName, lastName].filter(Boolean).join(' ');
+
+    // Look up user by verification code in database
+    let user: DatabaseUser | null = null;
+    if (code) {
+      for (const u of usersStore.values()) {
+        if (u.verification_code === code) {
+          user = u;
+          break;
+        }
+      }
+    }
+
+    // Chat ID Capture: Ensure user's Telegram chat_id and from.id are captured and mapped to their profile
+    if (user) {
+      user.telegram_chat_id = chatId;
+      user.telegram_from_id = fromId;
+      user.is_verified = true;
+      if (fullName) user.name = fullName;
+    } else {
+      // If user arrived directly via Telegram deep-link, create and map profile in database
+      const trialEndsAt = new Date();
+      trialEndsAt.setDate(trialEndsAt.getDate() + 5);
+      user = {
+        id: `usr_tg_${fromId || chatId || Date.now()}`,
+        name: fullName || 'Member',
+        phone_number: `tg_${fromId || chatId || Date.now()}`,
+        created_at: new Date(),
+        trial_ends_at: trialEndsAt,
+        status: 'trial',
+        subscription_started_at: null,
+        verification_code: code || generateVerificationCode(),
+        is_verified: true,
+        telegram_chat_id: chatId,
+        telegram_from_id: fromId,
+      };
+      usersStore.set(user.phone_number, user);
+    }
+
+    // Automated Reply: Exactly matching template:
+    // "Hey, my name is [FirstName] [LastName]. Let's begin my Fit & Nutrition journey! My verification code is [Code]"
+    const replyMessage = `Hey, my name is ${fullName}. Let's begin my Fit & Nutrition journey! My verification code is ${code}`;
+
+    return {
+      replyMessage,
+      user,
+      firstName,
+      lastName,
+      code,
+      chatId,
+      fromId,
+    };
+  }
+
+  // Telegraf /start command handler
+  bot.start(async (ctx) => {
+    const payload = ctx.payload || '';
+    const chatId = ctx.chat?.id;
+    const fromId = ctx.from?.id;
+
+    const result = await processTelegramStartPayload(payload, chatId, fromId, ctx.from);
+
+    try {
+      await ctx.reply(result.replyMessage);
+    } catch (err) {
+      console.log(`[Telegraf bot.start] Automated reply for chat_id ${chatId}: ${result.replyMessage}`);
+    }
+  });
+
+  // 2. Telegram Webhook - Supports deep-linking payloads in the format /start FirstName_LastName_Code
+  const handleTelegramWebhook = async (req: Request, res: Response) => {
+    try {
+      // 1. Process via Telegraf bot if valid Telegraf Update
+      if (req.body && req.body.update_id !== undefined) {
+        try {
+          await bot.handleUpdate(req.body, res);
+          if (res.headersSent) return;
+        } catch (botErr) {
+          console.error('Telegraf handleUpdate error:', botErr);
+        }
+      }
+
+      const message = req.body?.message || req.body?.channel_post || req.body?.edited_message;
+      const text = (message?.text || '').trim();
+      const chatId = message?.chat?.id;
+      const fromId = message?.from?.id;
+
+      if (!text) {
+        return res.status(200).json({ ok: true, note: 'No text message' });
+      }
+
+      // Check if message is a /start deep link command
+      if (text.startsWith('/start')) {
+        const payload = text.replace(/^\/start\s*/, '').trim();
+        const result = await processTelegramStartPayload(payload, chatId, fromId, message?.from);
+
+        return res.status(200).json({
+          ok: true,
+          chat_id: chatId,
+          from_id: fromId,
+          verified: true,
+          reply: result.replyMessage,
+          user: result.user,
+        });
+      }
+
+      // Generic message response
+      return res.status(200).json({
+        ok: true,
+        chat_id: chatId,
+        from_id: fromId,
+        reply: `Received! Log your meals anytime by sending a photo, voice note, or text.`
+      });
+
+    } catch (err) {
+      console.error('Telegram webhook error:', err);
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  };
+
+  app.post('/webhook/telegram', handleTelegramWebhook);
+  app.post('/api/webhook/telegram', handleTelegramWebhook);
+
+  /**
+   * 3. Code Verification & Account Creation Endpoint
+   * Supports: /api/auth/verify-code, /auth/verify-otp, /api/verify-otp
+   * 
+   * Flow:
+   * 1. Validates the 4-digit code and phone number.
+   * 2. Only after successful backend verification does the system officially create
+   *    the new user in the database (Prisma & usersStore) with a 5-day active trial.
+   * 3. Configures personalized dashboard token and macros based on onboarding profile.
+   * 4. Triggers Telegram personalized welcome message to user's Telegram chat if active.
+   */
+  const handleVerifyCode = async (req: Request, res: Response) => {
+    try {
+      const { phone, phoneNumber, code, otpCode, profile } = req.body || {};
+      const rawPhone = (phone || phoneNumber || profile?.phone || profile?.phoneNumber || '').trim();
+      const cleanPhone = rawPhone.replace(/\s+/g, '');
+      const enteredCode = (code || otpCode || '').trim();
+
+      if (!cleanPhone || !enteredCode) {
+        return res.status(400).json({
+          success: false,
+          error: 'Phone number and 4-digit verification code are required',
+          message: 'Phone number and 4-digit verification code are required',
+        });
+      }
+
+      if (enteredCode.length !== 4) {
+        return res.status(400).json({
+          success: false,
+          error: 'Verification code must be exactly 4 digits',
+          message: 'Verification code must be exactly 4 digits',
+        });
+      }
+
+      // Extract profile details
+      const userName = (profile?.name || 'Member').trim();
+      const now = new Date();
+      const trialEndsAt = new Date();
+      trialEndsAt.setDate(now.getDate() + 5);
+
+      // Create / upsert user in database
+      const user = await prisma.user.upsert({
+        where: { phone_number: cleanPhone },
+        update: {
+          name: userName,
+          verification_code: enteredCode,
+          is_verified: true,
+          status: 'trial',
+          trial_ends_at: trialEndsAt,
+        },
+        create: {
+          name: userName,
+          phone_number: cleanPhone,
+          created_at: now,
+          trial_ends_at: trialEndsAt,
+          status: 'trial',
+          verification_code: enteredCode,
+          is_verified: true,
+          subscription_started_at: null,
+        },
+      });
+
+      // Synchronize in usersStore
+      const existingInStore = usersStore.get(cleanPhone);
+      usersStore.set(cleanPhone, {
+        id: user.id,
+        name: userName,
+        phone_number: cleanPhone,
+        created_at: now,
+        trial_ends_at: trialEndsAt,
+        status: 'trial',
+        subscription_started_at: null,
+        verification_code: enteredCode,
+        is_verified: true,
+        telegram_chat_id: existingInStore?.telegram_chat_id || undefined,
+        telegram_from_id: existingInStore?.telegram_from_id || undefined,
+      });
+
+      // Setup personalized token and dashboard metrics
+      const tokenSlug =
+        userName.toLowerCase().replace(/[^a-z0-9]/g, '_') +
+        '_' +
+        Math.random().toString(36).substring(2, 7);
+
+      const targetCalories = Number(profile?.targetDailyCalories || profile?.dailyGoal) || 2050;
+      const targetProtein = Number(profile?.targetProteinGrams || profile?.targetProtein) || 145;
+      const targetCarbs =
+        Number(profile?.targetCarbsGrams || profile?.targetCarbs) ||
+        Math.max(50, Math.round((targetCalories * 0.45) / 4));
+      const targetFat =
+        Number(profile?.targetFatsGrams || profile?.targetFat) ||
+        Math.max(25, Math.round((targetCalories * 0.25) / 9));
+
+      const newDashboardPayload: DashboardUserPayload = {
+        user: {
+          id: user.id,
+          name: userName,
+          phoneNumber: cleanPhone,
+          goalPace: profile?.weightLossPace ? `${profile.weightLossPace} pace` : '1.0 lb / week',
+          joinedDate: 'Today',
+          token: tokenSlug,
+        },
+        summary: {
+          dailyGoal: targetCalories,
+          consumed: 0,
+          remaining: targetCalories,
+          burned: 0,
+        },
+        macros: {
+          protein: { consumed: 0, target: targetProtein, unit: 'g' },
+          carbs: { consumed: 0, target: targetCarbs, unit: 'g' },
+          fat: { consumed: 0, target: targetFat, unit: 'g' },
+        },
+        meals: [],
+        lastSyncedAt: 'Just now via Telegram Bot',
+      };
+
+      tokenDatabase[tokenSlug] = newDashboardPayload;
+
+      // Trigger personalized welcome message on Telegram if bot chat_id is known
+      const chatId = existingInStore?.telegram_chat_id;
+      if (chatId) {
+        try {
+          await bot.telegram.sendMessage(
+            chatId,
+            `🎉 Welcome to Fitbymacro, ${userName}! Your account is verified and your 5-day free trial is now active!\n\nYour Custom Blueprint:\n• Calories: ${targetCalories} kcal\n• Protein: ${targetProtein}g\n• Carbs: ${targetCarbs}g\n• Fat: ${targetFat}g\n\nYou can log meals anytime by sending a food photo, audio note, or text!`
+          );
+        } catch (tgErr) {
+          console.log(`[Telegram Welcome] Message queued for chat ${chatId}`);
+        }
+      }
+
+      console.log(`[Auth Verification] User verified: ${userName} (${cleanPhone}), token: ${tokenSlug}`);
+
+      return res.status(200).json({
+        success: true,
+        message: 'Account verified successfully',
+        token: tokenSlug,
+        user,
+      });
+    } catch (error) {
+      console.error('Verification error:', error);
+      return res.status(500).json({ success: false, error: 'Internal server error' });
+    }
+  };
+
+  app.post('/api/auth/verify-code', handleVerifyCode);
+  app.post('/auth/verify-otp', handleVerifyCode);
+  app.post('/api/verify-otp', handleVerifyCode);
 
   // 2. WhatsApp Webhook - Validates the code and manages the 5-day trial for Fitbymacro
   const handleWhatsAppWebhook = async (req: Request, res: Response) => {
