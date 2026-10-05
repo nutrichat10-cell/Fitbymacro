@@ -244,9 +244,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     return Object.keys(errs).length === 0;
   };
 
-  const fullPhoneClean = `${formData.phoneCountryCode}${formData.phoneNumber.replace(/\D/g, '')}`;
+  const cleanPhoneNumber = `${formData.phoneCountryCode}${formData.phoneNumber}`.trim().replace(/[^0-9]/g, '');
+  const fullPhoneClean = cleanPhoneNumber;
   const botDeepLinkUrl = activeProvider.generateDeepLink({
-    phone: fullPhoneClean,
+    phone: cleanPhoneNumber,
     name: formData.name.trim(),
   });
 

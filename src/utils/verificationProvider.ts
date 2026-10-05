@@ -55,20 +55,9 @@ export const TELEGRAM_PROVIDER_CONFIG: VerificationProviderConfig = {
   verificationHeader: 'Enter Telegram 4-Digit Code',
   verificationSubheader: 'Check your Telegram app for the code sent by @fitbymacro_bot.',
   securityNotice: 'Protected by Fitbymacro Telegram Bot Authentication',
-  generateDeepLink: ({ phone, name, code }) => {
-    const cleanPhone = (phone || '').replace(/\D/g, '');
-    const cleanName = (name || '').trim();
-
-    // If name is available, format as FirstName_LastName_Code / auth payload
-    if (cleanName) {
-      const parts = cleanName.split(/\s+/).filter(Boolean);
-      const first = (parts[0] || 'User').replace(/[^a-zA-Z0-9]/g, '') || 'User';
-      const last = (parts.slice(1).join('') || 'Member').replace(/[^a-zA-Z0-9]/g, '') || 'Member';
-      const codeOrAuth = code || (cleanPhone.length >= 4 ? cleanPhone.slice(-4) : 'auth');
-      return `https://t.me/fitbymacro_bot?start=${first}_${last}_${codeOrAuth}`;
-    }
-
-    return `https://t.me/fitbymacro_bot?start=auth_${cleanPhone || 'start'}`;
+  generateDeepLink: ({ phone }) => {
+    const cleanPhoneNumber = (phone || '').trim().replace(/[^0-9]/g, '');
+    return `https://t.me/fitbymacro_bot?start=auth_${encodeURIComponent(cleanPhoneNumber)}`;
   },
 };
 

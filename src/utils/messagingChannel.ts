@@ -39,11 +39,9 @@ export const MESSAGING_CHANNELS: Record<MessagingPlatform, MessagingChannelConfi
     launchButtonText: 'Get 4-Digit Code on Telegram',
     reopenButtonText: 'Reopen Telegram Bot for Code',
     brandingBadgeText: 'Instant Verification via Telegram Bot',
-    getDeepLink: (phone: string, name?: string) => {
-      const cleanPhone = (phone || '').replace(/\D/g, '');
-      const cleanName = (name || '').trim().replace(/[^a-zA-Z0-9]/g, '_');
-      const payload = cleanName ? `auth_${cleanName}_${cleanPhone}` : `auth_${cleanPhone}`;
-      return `https://t.me/fitbymacro_bot?start=${payload}`;
+    getDeepLink: (phone: string) => {
+      const cleanPhoneNumber = (phone || '').trim().replace(/[^0-9]/g, '');
+      return `https://t.me/fitbymacro_bot?start=auth_${encodeURIComponent(cleanPhoneNumber)}`;
     },
   },
   whatsapp: {

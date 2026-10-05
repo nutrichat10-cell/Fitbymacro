@@ -1,4 +1,5 @@
-import express, { Request, Response } from 'express';
+import express from 'express';
+import type { Request, Response } from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { Telegraf } from 'telegraf';
@@ -352,7 +353,7 @@ export const prisma = {
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
   app.use(express.json());
 
@@ -397,12 +398,9 @@ async function startServer() {
       const encodedMessage = encodeURIComponent(`Hey, my name is ${name}. Let's begin my Fit & Nutrition journey! My verification code is ${verificationCode}`);
       const whatsappLink = `https://wa.me/${BOT_PHONE_NUMBER}?text=${encodedMessage}`;
 
-      // Telegram deep link in format: https://t.me/fitbymacro_bot?start=FirstName_LastName_Code
-      const nameParts = (name as string).trim().split(/\s+/).filter(Boolean);
-      const firstName = (nameParts[0] || 'User').replace(/[^a-zA-Z0-9]/g, '') || 'User';
-      const lastName = (nameParts.length > 1 ? nameParts.slice(1).join('') : 'Member').replace(/[^a-zA-Z0-9]/g, '') || 'Member';
-      const telegramPayload = `${firstName}_${lastName}_${verificationCode}`;
-      const telegramLink = `https://t.me/fitbymacro_bot?start=${telegramPayload}`;
+      // Standardized Telegram deep link format
+      const cleanPhoneNumber = (phone_number as string || '').trim().replace(/[^0-9]/g, '');
+      const telegramLink = `https://t.me/fitbymacro_bot?start=auth_${encodeURIComponent(cleanPhoneNumber)}`;
 
       return res.status(200).json({
         success: true,
@@ -437,31 +435,51 @@ async function startServer() {
     let lastName = '';
     let code = '';
 
-    if (parts.length >= 3) {
+    let isAuthPrompt = false;
+    let authPhone = '';
+
+    if (parts.length >= 2 && parts[0].toLowerCase() === 'auth') {
+      isAuthPrompt = true;
+      authPhone = parts.slice(1).join('_').replace(/[^0-9]/g, '');
+    } else if (parts.length === 1 && parts[0].toLowerCase().startsWith('auth')) {
+      isAuthPrompt = true;
+      authPhone = parts[0].replace(/^auth_?/i, '').replace(/[^0-9]/g, '');
+    }
+
+    // Look up user by verification code or phone
+    let user: DatabaseUser | null = null;
+
+    if (isAuthPrompt && authPhone) {
+      // Look up existing user by phone
+      let existingUser = usersStore.get(authPhone);
+      if (!existingUser) {
+        const altPhone = authPhone.startsWith('+') ? authPhone.substring(1) : `+${authPhone}`;
+        existingUser = usersStore.get(altPhone);
+      }
+
+      if (existingUser) {
+        user = existingUser;
+        code = existingUser.verification_code || generateVerificationCode();
+        existingUser.verification_code = code;
+        firstName = existingUser.name.split(' ')[0] || fallbackFrom?.first_name || 'Member';
+        lastName = existingUser.name.split(' ').slice(1).join(' ') || fallbackFrom?.last_name || '';
+      } else {
+        code = generateVerificationCode();
+        firstName = fallbackFrom?.first_name || 'Member';
+        lastName = fallbackFrom?.last_name || '';
+      }
+    } else if (parts.length >= 3) {
       firstName = parts[0];
       lastName = parts.slice(1, -1).join(' ');
       code = parts[parts.length - 1];
     } else if (parts.length === 2) {
-      if (parts[0].toLowerCase() === 'auth') {
-        firstName = fallbackFrom?.first_name || 'User';
-        lastName = fallbackFrom?.last_name || '';
-        code = parts[1].length === 4 ? parts[1] : '4821';
-      } else {
-        firstName = parts[0];
-        lastName = '';
-        code = parts[1];
-      }
+      firstName = parts[0];
+      lastName = '';
+      code = parts[1];
     } else if (parts.length === 1) {
-      if (parts[0].toLowerCase().startsWith('auth')) {
-        const afterAuth = parts[0].replace(/^auth/i, '').replace(/[^0-9]/g, '');
-        code = afterAuth.length >= 4 ? afterAuth.slice(-4) : '4821';
-        firstName = fallbackFrom?.first_name || 'User';
-        lastName = fallbackFrom?.last_name || '';
-      } else {
-        code = parts[0];
-        firstName = fallbackFrom?.first_name || 'User';
-        lastName = fallbackFrom?.last_name || '';
-      }
+      code = parts[0];
+      firstName = fallbackFrom?.first_name || 'User';
+      lastName = fallbackFrom?.last_name || '';
     } else {
       firstName = fallbackFrom?.first_name || 'User';
       lastName = fallbackFrom?.last_name || '';
@@ -470,9 +488,7 @@ async function startServer() {
 
     const fullName = [firstName, lastName].filter(Boolean).join(' ');
 
-    // Look up user by verification code in database
-    let user: DatabaseUser | null = null;
-    if (code) {
+    if (!user && code) {
       for (const u of usersStore.values()) {
         if (u.verification_code === code) {
           user = u;
@@ -507,9 +523,10 @@ async function startServer() {
       usersStore.set(user.phone_number, user);
     }
 
-    // Automated Reply: Exactly matching template:
-    // "Hey, my name is [FirstName] [LastName]. Let's begin my Fit & Nutrition journey! My verification code is [Code]"
-    const replyMessage = `Hey, my name is ${fullName}. Let's begin my Fit & Nutrition journey! My verification code is ${code}`;
+    // Automated Reply:
+    const replyMessage = isAuthPrompt
+      ? `Hey ${fullName || firstName}! 👋\n\nYour Fitbymacro verification code is:\n\n👉  ${code}  👈\n\nEnter this 4-digit code in the app to activate your account and start your 5-day free trial! 🚀`
+      : `Hey, my name is ${fullName}. Let's begin my Fit & Nutrition journey! My verification code is ${code}`;
 
     return {
       replyMessage,
@@ -590,6 +607,84 @@ async function startServer() {
 
   app.post('/webhook/telegram', handleTelegramWebhook);
   app.post('/api/webhook/telegram', handleTelegramWebhook);
+
+  /**
+   * Request OTP endpoint
+   * Supports: /auth/request-otp, /api/auth/request-otp
+   */
+  
+
+  const handleRequestOtp = async (req: Request, res: Response) => {
+    try {
+      const { phone, phoneNumber, name, ...profileData } = req.body || {};
+      const rawPhone = (phone || phoneNumber || profileData?.phone || profileData?.phoneNumber || '').trim();
+      const cleanPhone = rawPhone.replace(/\s+/g, '');
+      const userName = (name || profileData?.name || 'Member').trim();
+
+      if (!cleanPhone) {
+        return res.status(400).json({
+          success: false,
+          error: 'Phone number is required',
+          detail: 'Phone number is required',
+        });
+      }
+
+      const verificationCode = generateVerificationCode();
+      const now = new Date();
+      const trialEndsAt = new Date();
+      trialEndsAt.setDate(now.getDate() + 5);
+
+      const user = await prisma.user.upsert({
+        where: { phone_number: cleanPhone },
+        update: {
+          name: userName,
+          verification_code: verificationCode,
+          is_verified: false,
+        },
+        create: {
+          name: userName,
+          phone_number: cleanPhone,
+          created_at: now,
+          trial_ends_at: trialEndsAt,
+          status: 'trial',
+          verification_code: verificationCode,
+          is_verified: false,
+          subscription_started_at: null,
+        },
+      });
+
+      usersStore.set(cleanPhone, {
+        id: user.id,
+        name: userName,
+        phone_number: cleanPhone,
+        created_at: now,
+        trial_ends_at: trialEndsAt,
+        status: 'trial',
+        subscription_started_at: null,
+        verification_code: verificationCode,
+        is_verified: false,
+      });
+
+      // Standardized Telegram deep-link URL format
+      const cleanPhoneNumber = cleanPhone.trim().replace(/[^0-9]/g, '');
+      const deepLinkUrl = `https://t.me/fitbymacro_bot?start=auth_${encodeURIComponent(cleanPhoneNumber)}`;
+
+      return res.status(200).json({
+        success: true,
+        deepLinkUrl,
+        message: 'OTP request generated successfully',
+      });
+    } catch (error) {
+      console.error('Error handling OTP request:', error);
+      return res.status(500).json({
+        success: false,
+        error: 'Internal server error',
+      });
+    }
+  };
+
+  app.post('/auth/request-otp', handleRequestOtp);
+  app.post('/api/auth/request-otp', handleRequestOtp);
 
   /**
    * 3. Code Verification & Account Creation Endpoint
