@@ -217,11 +217,14 @@ export function App() {
   };
 
   const handleOpenFunnel = (prefill?: Partial<OnboardingData> | unknown) => {
+    // Only set prefilled data if it is a genuine onboarding payload (not a SyntheticEvent or click event)
     if (
       prefill &&
       typeof prefill === 'object' &&
       !('nativeEvent' in prefill) &&
-      !('target' in prefill)
+      !('target' in prefill) &&
+      !('preventDefault' in prefill) &&
+      ('targetDailyCalories' in prefill || 'weightKg' in prefill || 'age' in prefill || 'sex' in prefill)
     ) {
       setPrefilledData(prefill as Partial<OnboardingData>);
     } else {

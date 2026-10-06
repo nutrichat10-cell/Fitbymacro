@@ -40,10 +40,11 @@ export const StickyMobileCta: React.FC<StickyMobileCtaProps> = ({ onOpenFunnel }
 
         <button
           id="sticky-mobile-cta-btn"
-          onClick={onOpenFunnel}
-          className="px-5 py-2.5 rounded-xl font-black text-xs text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all shadow-md shadow-[#1B3E09]/15 flex items-center gap-1.5 cursor-pointer shrink-0"
+          type="button"
+          onClick={() => onOpenFunnel()}
+          className="px-4 py-2.5 rounded-xl font-black text-xs text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all shadow-md shadow-[#1B3E09]/15 flex items-center gap-1.5 cursor-pointer shrink-0"
         >
-          <span>Try Free</span>
+          <span>Calculate My Macros</span>
           <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </div>

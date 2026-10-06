@@ -1,12 +1,43 @@
-import React from 'react';
-import { ShieldCheck, Heart, Sparkles } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { ShieldCheck, Sparkles } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { LegalModal, LegalTab } from './LegalModal';
 
 interface FooterProps {
   onOpenFunnel: () => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({ onOpenFunnel }) => {
+  const [isLegalOpen, setIsLegalOpen] = useState<boolean>(false);
+  const [activeLegalTab, setActiveLegalTab] = useState<LegalTab>('privacy');
+
+  const openLegal = (tab: LegalTab) => {
+    setActiveLegalTab(tab);
+    setIsLegalOpen(true);
+  };
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const checkHash = () => {
+        const hash = window.location.hash.toLowerCase();
+        const search = window.location.search.toLowerCase();
+
+        if (hash === '#privacy-policy' || hash === '#privacy' || search.includes('view=privacy')) {
+          openLegal('privacy');
+        } else if (hash === '#terms' || hash === '#terms-of-service' || search.includes('view=terms')) {
+          openLegal('terms');
+        } else if (hash === '#security' || search.includes('view=security')) {
+          openLegal('security');
+        } else if (hash === '#dietary-disclaimer' || hash === '#disclaimer' || search.includes('view=disclaimer')) {
+          openLegal('disclaimer');
+        }
+      };
+      checkHash();
+      window.addEventListener('hashchange', checkHash);
+      return () => window.removeEventListener('hashchange', checkHash);
+    }
+  }, []);
+
   return (
     <footer className="bg-[#F9FBF9] text-[#1B3E09] pt-16 pb-24 md:pb-16 border-t border-[#1B3E09]/[0.06] text-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -99,13 +130,37 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFunnel }) => {
         <div className="pt-8 flex flex-col md:flex-row items-center justify-between gap-4 text-[11px] text-[#1B3E09]/60 font-semibold text-center md:text-left">
           <p>© {new Date().getFullYear()} Fitbymacro Inc. All rights reserved.</p>
           <div className="flex flex-wrap justify-center gap-4">
-            <span className="hover:text-[#1B3E09] cursor-pointer">Privacy Policy</span>
+            <button
+              type="button"
+              onClick={() => openLegal('privacy')}
+              className="hover:text-[#1B3E09] cursor-pointer transition-colors focus:outline-none underline-offset-2 hover:underline"
+            >
+              Privacy Policy
+            </button>
             <span>•</span>
-            <span className="hover:text-[#1B3E09] cursor-pointer">Terms of Service</span>
+            <button
+              type="button"
+              onClick={() => openLegal('terms')}
+              className="hover:text-[#1B3E09] cursor-pointer transition-colors focus:outline-none underline-offset-2 hover:underline"
+            >
+              Terms of Service
+            </button>
             <span>•</span>
-            <span className="hover:text-[#1B3E09] cursor-pointer">Security</span>
+            <button
+              type="button"
+              onClick={() => openLegal('security')}
+              className="hover:text-[#1B3E09] cursor-pointer transition-colors focus:outline-none underline-offset-2 hover:underline"
+            >
+              Security
+            </button>
             <span>•</span>
-            <span className="hover:text-[#1B3E09] cursor-pointer">Dietary Disclaimer</span>
+            <button
+              type="button"
+              onClick={() => openLegal('disclaimer')}
+              className="hover:text-[#1B3E09] cursor-pointer transition-colors focus:outline-none underline-offset-2 hover:underline"
+            >
+              Dietary Disclaimer
+            </button>
           </div>
         </div>
 
@@ -113,6 +168,18 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFunnel }) => {
           Disclaimer: WhatsApp is a registered trademark of Meta Platforms, Inc. Fitbymacro is an independent nutrition service integrating via official WhatsApp Business APIs. Nutritional estimates are for informational purposes.
         </div>
       </div>
+
+      <LegalModal
+        isOpen={isLegalOpen}
+        initialTab={activeLegalTab}
+        onClose={() => {
+          setIsLegalOpen(false);
+          const legalHashes = ['#privacy-policy', '#privacy', '#terms', '#terms-of-service', '#security', '#dietary-disclaimer', '#disclaimer'];
+          if (legalHashes.includes(window.location.hash)) {
+            history.replaceState(null, '', window.location.pathname + window.location.search);
+          }
+        }}
+      />
     </footer>
   );
 };

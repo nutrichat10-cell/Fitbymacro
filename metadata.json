@@ -1,5 +1,5 @@
 {
-  "name": "WellFit - AI WhatsApp Nutrition Tracker",
+  "name": "Fitbymacro - AI WhatsApp Nutrition Tracker",
   "description": "Effortless calorie and macro tracking directly on WhatsApp with instant AI meal photo and voice analysis.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

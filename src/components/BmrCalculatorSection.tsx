@@ -220,14 +220,20 @@ export const BmrCalculatorSection: React.FC<BmrCalculatorSectionProps> = ({ onOp
               <div>
                 <div className="flex justify-between items-center mb-2">
                   <label className="text-xs font-bold text-[#1B3E09]">Age (years)</label>
-                  <span className="text-xs font-black text-[#1B3E09]">{age} yrs</span>
+                  <span className="text-xs font-black text-[#1B3E09]">{age || 0} yrs</span>
                 </div>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={14}
                   max={99}
-                  value={age}
-                  onChange={(e) => setAge(Math.max(14, Math.min(99, Number(e.target.value) || 20)))}
+                  value={age || ''}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setAge(v === '' ? ('' as any) : Number(v));
+                  }}
+                  onBlur={() => setAge((prev) => Math.max(14, Math.min(99, Number(prev) || 28)))}
                   className="w-full bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-xl px-3.5 py-2 text-[#1B3E09] font-bold text-sm focus:outline-hidden focus:border-[#1B3E09]"
                 />
               </div>
@@ -242,10 +248,16 @@ export const BmrCalculatorSection: React.FC<BmrCalculatorSectionProps> = ({ onOp
                   </label>
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={120}
                     max={230}
-                    value={heightCm}
-                    onChange={(e) => setHeightCm(Number(e.target.value) || 170)}
+                    value={heightCm || ''}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setHeightCm(v === '' ? ('' as any) : Number(v));
+                    }}
+                    onBlur={() => setHeightCm((prev) => Math.max(120, Math.min(230, Number(prev) || 170)))}
                     className="w-full bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-xl px-3.5 py-2 text-[#1B3E09] font-bold text-sm focus:outline-hidden focus:border-[#1B3E09]"
                   />
                 </div>
@@ -257,19 +269,31 @@ export const BmrCalculatorSection: React.FC<BmrCalculatorSectionProps> = ({ onOp
                   <div className="grid grid-cols-2 gap-2">
                     <input
                       type="number"
+                      inputMode="numeric"
                       min={4}
                       max={7}
-                      value={heightFeet}
-                      onChange={(e) => setHeightFeet(Number(e.target.value) || 5)}
+                      value={heightFeet || ''}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setHeightFeet(v === '' ? ('' as any) : Number(v));
+                      }}
+                      onBlur={() => setHeightFeet((prev) => Math.max(4, Math.min(7, Number(prev) || 5)))}
                       placeholder="ft"
                       className="bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-xl px-3 py-2 text-[#1B3E09] font-bold text-sm focus:outline-hidden focus:border-[#1B3E09] text-center"
                     />
                     <input
                       type="number"
+                      inputMode="numeric"
                       min={0}
                       max={11}
-                      value={heightInches}
-                      onChange={(e) => setHeightInches(Number(e.target.value) || 0)}
+                      value={heightInches !== undefined && heightInches !== null && !isNaN(heightInches) ? heightInches : ''}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setHeightInches(v === '' ? ('' as any) : Number(v));
+                      }}
+                      onBlur={() => setHeightInches((prev) => Math.max(0, Math.min(11, Number(prev) || 0)))}
                       placeholder="in"
                       className="bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-xl px-3 py-2 text-[#1B3E09] font-bold text-sm focus:outline-hidden focus:border-[#1B3E09] text-center"
                     />
@@ -284,10 +308,16 @@ export const BmrCalculatorSection: React.FC<BmrCalculatorSectionProps> = ({ onOp
                   </label>
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={35}
                     max={250}
-                    value={weightKg}
-                    onChange={(e) => setWeightKg(Number(e.target.value) || 70)}
+                    value={weightKg || ''}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setWeightKg(v === '' ? ('' as any) : Number(v));
+                    }}
+                    onBlur={() => setWeightKg((prev) => Math.max(35, Math.min(250, Number(prev) || 78)))}
                     className="w-full bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-xl px-3.5 py-2 text-[#1B3E09] font-bold text-sm focus:outline-hidden focus:border-[#1B3E09]"
                   />
                 </div>
@@ -298,10 +328,16 @@ export const BmrCalculatorSection: React.FC<BmrCalculatorSectionProps> = ({ onOp
                   </label>
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={80}
                     max={500}
-                    value={weightLbs}
-                    onChange={(e) => setWeightLbs(Number(e.target.value) || 160)}
+                    value={weightLbs || ''}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setWeightLbs(v === '' ? ('' as any) : Number(v));
+                    }}
+                    onBlur={() => setWeightLbs((prev) => Math.max(80, Math.min(500, Number(prev) || 172)))}
                     className="w-full bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-xl px-3.5 py-2 text-[#1B3E09] font-bold text-sm focus:outline-hidden focus:border-[#1B3E09]"
                   />
                 </div>
@@ -411,10 +447,16 @@ export const BmrCalculatorSection: React.FC<BmrCalculatorSectionProps> = ({ onOp
                 {unitSystem === 'metric' ? (
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={30}
                     max={250}
-                    value={goalWeightKg}
-                    onChange={(e) => setGoalWeightKg(Number(e.target.value) || 65)}
+                    value={goalWeightKg || ''}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setGoalWeightKg(v === '' ? ('' as any) : Number(v));
+                    }}
+                    onBlur={() => setGoalWeightKg((prev) => Math.max(30, Math.min(250, Number(prev) || 70)))}
                     className={`w-full bg-white border rounded-xl px-3.5 py-2 text-[#1B3E09] font-bold text-sm focus:outline-hidden ${
                       isGoalUnderweight
                         ? 'border-rose-500 ring-1 ring-rose-500/50'
@@ -424,10 +466,16 @@ export const BmrCalculatorSection: React.FC<BmrCalculatorSectionProps> = ({ onOp
                 ) : (
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={70}
                     max={500}
-                    value={goalWeightLbs}
-                    onChange={(e) => setGoalWeightLbs(Number(e.target.value) || 140)}
+                    value={goalWeightLbs || ''}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setGoalWeightLbs(v === '' ? ('' as any) : Number(v));
+                    }}
+                    onBlur={() => setGoalWeightLbs((prev) => Math.max(70, Math.min(500, Number(prev) || 155)))}
                     className={`w-full bg-white border rounded-xl px-3.5 py-2 text-[#1B3E09] font-bold text-sm focus:outline-hidden ${
                       isGoalUnderweight
                         ? 'border-rose-500 ring-1 ring-rose-500/50'

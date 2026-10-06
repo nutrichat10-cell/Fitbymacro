@@ -14,8 +14,6 @@ import {
   AlertTriangle,
   Sparkles,
   Key,
-  Minus,
-  Plus,
   Flame,
   Activity,
   Calendar,
@@ -81,40 +79,110 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [weightLbs, setWeightLbs] = useState<number>(172);
   const [goalWeightLbs, setGoalWeightLbs] = useState<number>(161);
 
+  // Dedicated input refs for instant typing & accessibility
+  const ageInputRef = useRef<HTMLInputElement>(null);
+  const heightInputRef = useRef<HTMLInputElement>(null);
+  const heightFeetInputRef = useRef<HTMLInputElement>(null);
+  const heightInchesInputRef = useRef<HTMLInputElement>(null);
+  const weightInputRef = useRef<HTMLInputElement>(null);
+  const goalWeightInputRef = useRef<HTMLInputElement>(null);
+
+  // Track furthest reached step so user can navigate directly between pages
+  const [maxReachedStep, setMaxReachedStep] = useState<number>(1);
+  useEffect(() => {
+    setMaxReachedStep((prev) => Math.max(prev, step));
+  }, [step]);
+
+  // Auto-focus and highlight field value upon navigating to each step
+  useEffect(() => {
+    if (!isOpen) return;
+    const timer = setTimeout(() => {
+      if (step === 2) {
+        ageInputRef.current?.focus();
+        ageInputRef.current?.select();
+      } else if (step === 3) {
+        if (unitSystem === 'metric') {
+          heightInputRef.current?.focus();
+          heightInputRef.current?.select();
+        } else {
+          heightFeetInputRef.current?.focus();
+          heightFeetInputRef.current?.select();
+        }
+      } else if (step === 4) {
+        weightInputRef.current?.focus();
+        weightInputRef.current?.select();
+      } else if (step === 5) {
+        goalWeightInputRef.current?.focus();
+        goalWeightInputRef.current?.select();
+      }
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [step, unitSystem, isOpen]);
+
   const [errors, setErrors] = useState<Record<string, string>>({});
   const prevIsOpenRef = useRef(false);
 
+  // Manage body scroll lock and step initialization upon open
   useEffect(() => {
-    if (isOpen && !prevIsOpenRef.current) {
-      if (initialData && typeof initialData === 'object' && !('nativeEvent' in initialData)) {
-        setFormData((prev) => ({
-          ...prev,
-          ...initialData,
-        }));
-        if (initialData.heightCm) {
-          const totalInches = Math.round(initialData.heightCm / 2.54);
-          setHeightFeet(Math.floor(totalInches / 12));
-          setHeightInches(totalInches % 12);
-        }
-        if (initialData.weightKg) {
-          setWeightLbs(Math.round(initialData.weightKg * 2.20462));
-        }
-        if (initialData.goalWeightKg) {
-          setGoalWeightLbs(Math.round(initialData.goalWeightKg * 2.20462));
-        }
-        if (initialData.targetDailyCalories) {
-          setStep(6);
+    if (isOpen) {
+      document.body.style.overflow = 'hidden';
+      if (!prevIsOpenRef.current) {
+        if (
+          initialData &&
+          typeof initialData === 'object' &&
+          !('nativeEvent' in initialData) &&
+          !('target' in initialData) &&
+          ('targetDailyCalories' in initialData || 'weightKg' in initialData || 'heightCm' in initialData || 'age' in initialData)
+        ) {
+          setFormData((prev) => ({
+            ...prev,
+            name: prev.name || '',
+            phoneNumber: prev.phoneNumber || '',
+            phoneCountryCode: prev.phoneCountryCode || '+1',
+            email: prev.email || '',
+            ...initialData,
+          }));
+          if (initialData.heightCm) {
+            const totalInches = Math.round(initialData.heightCm / 2.54);
+            setHeightFeet(Math.floor(totalInches / 12));
+            setHeightInches(totalInches % 12);
+          }
+          if (initialData.weightKg) {
+            setWeightLbs(Math.round(initialData.weightKg * 2.20462));
+          }
+          if (initialData.goalWeightKg) {
+            setGoalWeightLbs(Math.round(initialData.goalWeightKg * 2.20462));
+          }
+          if (initialData.targetDailyCalories) {
+            setStep(6);
+          } else {
+            setStep(1);
+          }
         } else {
           setStep(1);
         }
-      } else {
-        setStep(1);
       }
+    } else {
+      document.body.style.overflow = '';
     }
     prevIsOpenRef.current = isOpen;
+
+    return () => {
+      document.body.style.overflow = '';
+    };
   }, [isOpen, initialData]);
 
-  if (!isOpen) return null;
+  // Escape key handler for accessible dialog dismissal
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   const handleUnitChange = (newUnit: 'metric' | 'imperial') => {
     if (newUnit === unitSystem) return;
@@ -222,7 +290,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   const validateContact = () => {
     const errs: Record<string, string> = {};
-    const cleanName = formData.name.trim();
+    const cleanName = (formData.name || '').trim();
     if (!cleanName) {
       errs.name = 'Please enter your name';
     } else if (!/^[a-zA-Z\s'-]+$/.test(cleanName)) {
@@ -231,7 +299,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       errs.name = 'Name must be at least 2 letters';
     }
 
-    const cleanPhone = formData.phoneNumber.replace(/\D/g, '');
+    const cleanPhone = (formData.phoneNumber || '').replace(/\D/g, '');
     if (!cleanPhone) {
       errs.phoneNumber = 'Please enter your phone number';
     } else if (cleanPhone.length < 7) {
@@ -244,11 +312,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     return Object.keys(errs).length === 0;
   };
 
-  const cleanPhoneNumber = `${formData.phoneCountryCode}${formData.phoneNumber}`.trim().replace(/[^0-9]/g, '');
+  const cleanPhoneNumber = `${formData.phoneCountryCode || '+1'}${formData.phoneNumber || ''}`.trim().replace(/[^0-9]/g, '');
   const fullPhoneClean = cleanPhoneNumber;
   const botDeepLinkUrl = activeProvider.generateDeepLink({
     phone: cleanPhoneNumber,
-    name: formData.name.trim(),
+    name: (formData.name || '').trim(),
   });
 
   // Step 2 of exact user flow: Telegram Verification Trigger
@@ -288,7 +356,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   // Sends verification request and full onboarding profile data to backend
   const handleVerifyOtpCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanCode = otpCode.trim();
+    const cleanCode = (otpCode || '').trim();
     if (cleanCode.length !== 4) {
       setOtpError('Please enter the 4-digit code received from the bot.');
       return;
@@ -297,10 +365,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     setIsVerifyingOtp(true);
     setOtpError('');
 
-    const fullPhone = `${formData.phoneCountryCode}${formData.phoneNumber.replace(/\D/g, '')}`;
+    const fullPhone = `${formData.phoneCountryCode || '+1'}${(formData.phoneNumber || '').replace(/\D/g, '')}`;
 
     const fullProfileData = {
-      name: formData.name.trim(),
+      name: (formData.name || '').trim(),
       phone: fullPhone,
       phoneNumber: fullPhone,
       sex,
@@ -388,13 +456,23 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     'Code Verification',
   ];
 
+  if (!isOpen) return null;
+
   return (
     <div
       id="onboarding-modal-backdrop"
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-[#000000]/85 backdrop-blur-xl animate-fade-in overflow-y-auto"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 bg-[#000000]/85 backdrop-blur-xl animate-fade-in overflow-y-auto"
     >
       <div
         id="onboarding-modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Fitbymacro Setup Questionnaire"
         className="bg-[#0B120E]/95 sm:bg-[#0E1612]/95 text-white w-full max-w-xl rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.8),0_0_30px_rgba(168,201,176,0.08)] border border-[#A8C9B0]/20 overflow-hidden relative my-auto max-h-[94dvh] flex flex-col z-10 backdrop-blur-2xl"
       >
         {/* Top Header */}
@@ -424,21 +502,37 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           </button>
         </div>
 
-        {/* Progress Bar */}
-        <div className="grid grid-cols-9 gap-1 p-1 bg-[#060A08] border-b border-[#A8C9B0]/15 shrink-0">
-          {Array.from({ length: 9 }).map((_, idx) => {
+        {/* Interactive & Accessible Step Progress Bar */}
+        <div
+          className="grid grid-cols-9 gap-1.5 p-2 bg-[#060A08] border-b border-[#A8C9B0]/15 shrink-0"
+          role="tablist"
+          aria-label="Onboarding setup steps"
+        >
+          {stepTitles.map((title, idx) => {
             const stepNum = idx + 1;
             const isCompleted = step > stepNum;
             const isCurrent = step === stepNum;
+            const isClickable = stepNum <= maxReachedStep;
+
             return (
-              <div
+              <button
                 key={idx}
-                className={`h-1.5 rounded-full transition-all duration-300 ${
-                  isCompleted
-                    ? 'bg-[#A8C9B0]'
-                    : isCurrent
-                    ? 'bg-[#A8C9B0] shadow-[0_0_8px_rgba(168,201,176,0.8)] animate-pulse'
-                    : 'bg-white/10'
+                type="button"
+                disabled={!isClickable}
+                onClick={() => {
+                  if (isClickable) setStep(stepNum);
+                }}
+                title={`Step ${stepNum}: ${title}`}
+                aria-label={`Step ${stepNum}: ${title}${isCurrent ? ' (Current)' : isCompleted ? ' (Completed)' : ''}`}
+                aria-current={isCurrent ? 'step' : undefined}
+                className={`h-2 rounded-full transition-all duration-200 outline-none ${
+                  !isClickable ? 'cursor-not-allowed opacity-30' : 'cursor-pointer'
+                } ${
+                  isCurrent
+                    ? 'bg-[#A8C9B0] ring-2 ring-[#A8C9B0]/50 shadow-[0_0_8px_rgba(168,201,176,0.8)]'
+                    : isCompleted
+                    ? 'bg-[#A8C9B0]/70 hover:bg-[#A8C9B0]'
+                    : 'bg-white/10 hover:bg-white/20'
                 }`}
               />
             );
@@ -494,14 +588,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </button>
               </div>
 
-              <div className="pt-2 space-y-2">
-                <p className="text-xs text-center text-[#A8C9B0]/75 font-medium">
-                  We use this information to calculate an accurate calorie goal for you.
-                </p>
+              <div className="pt-2">
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] hover:bg-[#bde2c6] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer transition-all"
+                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] hover:bg-[#bde2c6] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md active:scale-[0.99]"
                 >
                   <span>Continue to Age</span>
                   <ArrowRight className="w-5 h-5" />
@@ -510,98 +601,83 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
           )}
 
-          {/* STEP 2: Age - Informational with Metabolic Life-Stage */}
+          {/* STEP 2: Age */}
           {step === 2 && (
-            <div className="space-y-5 animate-fade-in">
-              <button
-                type="button"
-                onClick={() => setStep(1)}
-                className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back</span>
-              </button>
+            <div className="space-y-6 animate-fade-in">
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1.5 cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-white/5"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back</span>
+                </button>
+                <span className="text-[11px] font-mono text-[#A8C9B0]/60">Step 2 of 7</span>
+              </div>
 
               <div>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#16241B] text-[#A8C9B0] border border-[#A8C9B0]/30 text-xs font-bold mb-2">
-                  <Calendar className="w-3.5 h-3.5 text-[#A8C9B0]" />
-                  <span>Bio-Chronology</span>
-                </div>
                 <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">How old are you?</h3>
-                <p className="text-xs text-[#A8C9B0]/80 mt-1">
-                  Chronological age directly influences basal metabolic rate (BMR) and cellular recovery speed.
-                </p>
+                <p className="text-xs text-[#A8C9B0]/70 mt-1">Directly type your age</p>
               </div>
 
-              <div className="p-6 rounded-3xl bg-[#111A14]/90 border border-[#A8C9B0]/25 text-center space-y-4">
-                {/* Stepper and Number Display */}
-                <div className="flex items-center justify-center gap-4">
-                  <button
-                    type="button"
-                    onClick={() => setFormData((prev) => ({ ...prev, age: Math.max(16, (prev.age || 28) - 1) }))}
-                    className="w-11 h-11 rounded-2xl bg-white/5 hover:bg-white/15 text-[#A8C9B0] hover:text-white border border-[#A8C9B0]/30 flex items-center justify-center transition-all cursor-pointer active:scale-95"
-                  >
-                    <Minus className="w-5 h-5" />
-                  </button>
-
-                  <div className="flex flex-col items-center justify-center min-w-[170px]">
-                    <div className="text-5xl sm:text-6xl font-black text-white font-mono tracking-tight leading-none">
-                      {formData.age || 28}
-                    </div>
-                    <div className="text-xs font-bold uppercase tracking-widest text-[#A8C9B0] mt-2 font-sans">
-                      years
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setFormData((prev) => ({ ...prev, age: Math.min(85, (prev.age || 28) + 1) }))}
-                    className="w-11 h-11 rounded-2xl bg-white/5 hover:bg-white/15 text-[#A8C9B0] hover:text-white border border-[#A8C9B0]/30 flex items-center justify-center transition-all cursor-pointer active:scale-95"
-                  >
-                    <Plus className="w-5 h-5" />
-                  </button>
-                </div>
-
-                {/* Range Slider */}
-                <div className="space-y-1 pt-1">
+              <div className="p-8 rounded-3xl bg-[#111A14]/90 border border-[#A8C9B0]/20 text-center space-y-6">
+                <div className="flex items-center justify-center gap-3">
                   <input
-                    type="range"
+                    ref={ageInputRef}
+                    type="number"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
                     min={16}
-                    max={85}
-                    value={formData.age || 28}
-                    onChange={(e) => setFormData((prev) => ({ ...prev, age: Number(e.target.value) }))}
-                    className="w-full accent-[#A8C9B0] cursor-pointer h-2 bg-white/10 rounded-lg"
+                    max={99}
+                    value={formData.age || ''}
+                    autoFocus
+                    onFocus={(e) => e.target.select()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        setStep(3);
+                      }
+                    }}
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? 0 : parseInt(e.target.value, 10);
+                      setFormData((prev) => ({ ...prev, age: isNaN(val) ? 0 : val }));
+                    }}
+                    onBlur={() => {
+                      setFormData((prev) => ({
+                        ...prev,
+                        age: Math.max(16, Math.min(99, prev.age || 28)),
+                      }));
+                    }}
+                    className="text-6xl sm:text-7xl font-black text-white font-mono tracking-tight text-center bg-[#070D09]/80 border-2 border-[#A8C9B0]/30 focus:border-[#A8C9B0] focus:ring-4 focus:ring-[#A8C9B0]/20 rounded-2xl w-36 sm:w-44 py-3 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    aria-label="Age in years"
                   />
-                  <div className="flex justify-between text-[10px] font-mono text-[#A8C9B0]/60">
-                    <span>16 yrs</span>
-                    <span>35 yrs</span>
-                    <span>60 yrs</span>
-                    <span>85 yrs</span>
-                  </div>
+                  <span className="text-2xl font-bold text-[#A8C9B0]">years</span>
                 </div>
 
-                {/* Informational Metabolic Phase Card */}
-                <div className={`p-3.5 rounded-2xl border text-left flex items-start gap-3 ${agePhase.badge}`}>
-                  <Calendar className={`w-4 h-4 shrink-0 mt-0.5 ${agePhase.iconColor || 'text-[#A8C9B0]'}`} />
-                  <div>
-                    <div className="text-xs font-black uppercase tracking-wider">{agePhase.title}</div>
-                    <div className="text-[11px] opacity-90 mt-0.5 leading-relaxed">{agePhase.desc}</div>
-                  </div>
+                <div className="flex items-center justify-center flex-wrap gap-2 pt-1">
+                  {[20, 25, 30, 35, 40, 50].map((presetAge) => (
+                    <button
+                      key={presetAge}
+                      type="button"
+                      onClick={() => setFormData((prev) => ({ ...prev, age: presetAge }))}
+                      className={`px-3.5 py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${
+                        formData.age === presetAge
+                          ? 'bg-[#A8C9B0] text-[#0A0F0D]'
+                          : 'bg-white/5 text-[#A8C9B0] hover:bg-white/10 hover:text-white border border-[#A8C9B0]/15'
+                      }`}
+                    >
+                      {presetAge}
+                    </button>
+                  ))}
                 </div>
-
-                <p className="text-[11px] text-[#A8C9B0]/70 font-medium">
-                  Mifflin-St Jeor formula adjusts BMR by -5 kcal/day per year of age to reflect physiological metabolic changes.
-                </p>
               </div>
 
-              <div className="pt-2 space-y-2">
-                <p className="text-xs text-center text-[#A8C9B0]/75 font-medium">
-                  We use this information to calculate an accurate calorie goal for you.
-                </p>
+              <div className="pt-2">
                 <button
                   type="button"
                   onClick={() => setStep(3)}
-                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer hover:bg-[#bde2c6] transition-all"
+                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] hover:bg-[#bde2c6] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md active:scale-[0.99]"
                 >
                   <span>Continue to Height</span>
                   <ArrowRight className="w-5 h-5" />
@@ -610,16 +686,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
           )}
 
-          {/* STEP 3: Height - Dual Unit & Frame Baseline */}
+          {/* STEP 3: Height */}
           {step === 3 && (
-            <div className="space-y-5 animate-fade-in">
+            <div className="space-y-6 animate-fade-in">
               <div className="flex items-center justify-between">
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1 cursor-pointer transition-colors"
+                  className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1.5 cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-white/5"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <ArrowLeft className="w-4 h-4" />
                   <span>Back</span>
                 </button>
 
@@ -628,7 +704,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleUnitChange('metric')}
-                    className={`px-2.5 py-1 rounded-lg transition-all ${
+                    className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
                       unitSystem === 'metric' ? 'bg-[#A8C9B0] text-[#0A0F0D] font-black' : 'text-[#A8C9B0]'
                     }`}
                   >
@@ -637,7 +713,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleUnitChange('imperial')}
-                    className={`px-2.5 py-1 rounded-lg transition-all ${
+                    className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
                       unitSystem === 'imperial' ? 'bg-[#A8C9B0] text-[#0A0F0D] font-black' : 'text-[#A8C9B0]'
                     }`}
                   >
@@ -647,140 +723,137 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               </div>
 
               <div>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#16241B] text-[#A8C9B0] border border-[#A8C9B0]/30 text-xs font-bold mb-2">
-                  <Scale className="w-3.5 h-3.5 text-[#A8C9B0]" />
-                  <span>Skeletal Frame Capacity</span>
-                </div>
                 <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">What is your height?</h3>
-                <p className="text-xs text-[#A8C9B0]/80 mt-1">
-                  Height determines body surface area and sets the lower threshold for safe biological weight.
-                </p>
+                <p className="text-xs text-[#A8C9B0]/70 mt-1">Directly type your height</p>
               </div>
 
-              <div className="p-6 rounded-3xl bg-[#111A14]/90 border border-[#A8C9B0]/25 text-center space-y-4">
+              <div className="p-8 rounded-3xl bg-[#111A14]/90 border border-[#A8C9B0]/20 text-center space-y-6">
                 {unitSystem === 'metric' ? (
                   <>
-                    <div className="flex items-center justify-center gap-4">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setFormData((prev) => ({ ...prev, heightCm: Math.max(130, (prev.heightCm || 178) - 1) }))
-                        }
-                        className="w-11 h-11 rounded-2xl bg-white/5 hover:bg-white/15 text-[#A8C9B0] hover:text-white border border-[#A8C9B0]/30 flex items-center justify-center transition-all cursor-pointer"
-                      >
-                        <Minus className="w-5 h-5" />
-                      </button>
-
-                      <div className="min-w-[170px]">
-                        <div className="text-5xl sm:text-6xl font-black text-white font-mono">
-                          {effectiveHeightCm}{' '}
-                          <span className="text-lg font-bold text-[#A8C9B0] font-sans">cm</span>
-                        </div>
-                        <div className="text-xs font-semibold text-[#A8C9B0]/70 mt-1">
-                          (~{Math.floor(Math.round(effectiveHeightCm / 2.54) / 12)} ft{' '}
-                          {Math.round(effectiveHeightCm / 2.54) % 12} in)
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setFormData((prev) => ({ ...prev, heightCm: Math.min(225, (prev.heightCm || 178) + 1) }))
-                        }
-                        className="w-11 h-11 rounded-2xl bg-white/5 hover:bg-white/15 text-[#A8C9B0] hover:text-white border border-[#A8C9B0]/30 flex items-center justify-center transition-all cursor-pointer"
-                      >
-                        <Plus className="w-5 h-5" />
-                      </button>
+                    <div className="flex items-center justify-center gap-3">
+                      <input
+                        ref={heightInputRef}
+                        type="number"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        min={120}
+                        max={230}
+                        value={effectiveHeightCm || ''}
+                        autoFocus
+                        onFocus={(e) => e.target.select()}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            setStep(4);
+                          }
+                        }}
+                        onChange={(e) => {
+                          const val = e.target.value === '' ? 0 : parseInt(e.target.value, 10);
+                          setFormData((prev) => ({ ...prev, heightCm: isNaN(val) ? 0 : val }));
+                        }}
+                        onBlur={() => {
+                          setFormData((prev) => ({
+                            ...prev,
+                            heightCm: Math.max(120, Math.min(230, prev.heightCm || 178)),
+                          }));
+                        }}
+                        className="text-6xl sm:text-7xl font-black text-white font-mono tracking-tight text-center bg-[#070D09]/80 border-2 border-[#A8C9B0]/30 focus:border-[#A8C9B0] focus:ring-4 focus:ring-[#A8C9B0]/20 rounded-2xl w-40 sm:w-48 py-3 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        aria-label="Height in centimeters"
+                      />
+                      <span className="text-2xl font-bold text-[#A8C9B0]">cm</span>
                     </div>
 
-                    <div className="space-y-1 pt-1">
-                      <input
-                        type="range"
-                        min={130}
-                        max={225}
-                        value={effectiveHeightCm}
-                        onChange={(e) => setFormData((prev) => ({ ...prev, heightCm: Number(e.target.value) }))}
-                        className="w-full accent-[#A8C9B0] cursor-pointer h-2 bg-white/10 rounded-lg"
-                      />
-                      <div className="flex justify-between text-[10px] font-mono text-[#A8C9B0]/60">
-                        <span>130 cm</span>
-                        <span>175 cm</span>
-                        <span>225 cm</span>
-                      </div>
+                    <div className="text-xs font-semibold text-[#A8C9B0]/60">
+                      (~{Math.floor(Math.round((effectiveHeightCm || 178) / 2.54) / 12)} ft {Math.round((effectiveHeightCm || 178) / 2.54) % 12} in)
+                    </div>
+
+                    <div className="flex items-center justify-center flex-wrap gap-2 pt-1">
+                      {[165, 170, 175, 180, 185].map((presetCm) => (
+                        <button
+                          key={presetCm}
+                          type="button"
+                          onClick={() => setFormData((prev) => ({ ...prev, heightCm: presetCm }))}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${
+                            effectiveHeightCm === presetCm
+                              ? 'bg-[#A8C9B0] text-[#0A0F0D]'
+                              : 'bg-white/5 text-[#A8C9B0] hover:bg-white/10 hover:text-white border border-[#A8C9B0]/15'
+                          }`}
+                        >
+                          {presetCm} cm
+                        </button>
+                      ))}
                     </div>
                   </>
                 ) : (
                   <>
-                    <div className="min-w-[170px]">
-                      <div className="text-5xl sm:text-6xl font-black text-white font-mono">
-                        {heightFeet}' {heightInches}"
+                    <div className="flex items-center justify-center gap-4 sm:gap-6 py-2">
+                      <div className="flex items-center gap-2">
+                        <input
+                          ref={heightFeetInputRef}
+                          type="number"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          min={4}
+                          max={7}
+                          value={heightFeet || ''}
+                          autoFocus
+                          onFocus={(e) => e.target.select()}
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value, 10);
+                            if (!isNaN(val)) {
+                              setHeightFeet(val);
+                              if (val >= 4 && val <= 7) {
+                                heightInchesInputRef.current?.focus();
+                                heightInchesInputRef.current?.select();
+                              }
+                            }
+                          }}
+                          onBlur={() => setHeightFeet((f) => Math.max(4, Math.min(7, f || 5)))}
+                          className="w-24 sm:w-28 text-center font-mono font-black text-5xl sm:text-6xl text-white bg-[#070D09]/80 border-2 border-[#A8C9B0]/30 focus:border-[#A8C9B0] focus:ring-4 focus:ring-[#A8C9B0]/20 rounded-2xl py-3 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          aria-label="Feet"
+                        />
+                        <span className="text-xl font-bold text-[#A8C9B0]">ft</span>
                       </div>
-                      <div className="text-xs font-semibold text-[#A8C9B0]/70 mt-1">
-                        (~{effectiveHeightCm} cm)
+
+                      <div className="flex items-center gap-2">
+                        <input
+                          ref={heightInchesInputRef}
+                          type="number"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          min={0}
+                          max={11}
+                          value={heightInches !== undefined && heightInches !== null && !isNaN(heightInches) ? heightInches : ''}
+                          onFocus={(e) => e.target.select()}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              setStep(4);
+                            }
+                          }}
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value, 10);
+                            if (!isNaN(val)) setHeightInches(val);
+                          }}
+                          onBlur={() => setHeightInches((i) => Math.max(0, Math.min(11, i || 0)))}
+                          className="w-24 sm:w-28 text-center font-mono font-black text-5xl sm:text-6xl text-white bg-[#070D09]/80 border-2 border-[#A8C9B0]/30 focus:border-[#A8C9B0] focus:ring-4 focus:ring-[#A8C9B0]/20 rounded-2xl py-3 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          aria-label="Inches"
+                        />
+                        <span className="text-xl font-bold text-[#A8C9B0]">in</span>
                       </div>
                     </div>
-
-                    <div className="grid grid-cols-2 gap-4 pt-2">
-                      <div className="p-3 rounded-2xl bg-[#09110D] border border-[#A8C9B0]/20 space-y-2">
-                        <label className="text-xs font-bold text-[#A8C9B0] uppercase">Feet</label>
-                        <div className="flex items-center justify-between">
-                          <button
-                            type="button"
-                            onClick={() => setHeightFeet((f) => Math.max(4, f - 1))}
-                            className="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/15 text-white flex items-center justify-center"
-                          >
-                            <Minus className="w-4 h-4" />
-                          </button>
-                          <span className="text-2xl font-mono font-black text-white">{heightFeet} ft</span>
-                          <button
-                            type="button"
-                            onClick={() => setHeightFeet((f) => Math.min(7, f + 1))}
-                            className="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/15 text-white flex items-center justify-center"
-                          >
-                            <Plus className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="p-3 rounded-2xl bg-[#09110D] border border-[#A8C9B0]/20 space-y-2">
-                        <label className="text-xs font-bold text-[#A8C9B0] uppercase">Inches</label>
-                        <div className="flex items-center justify-between">
-                          <button
-                            type="button"
-                            onClick={() => setHeightInches((i) => Math.max(0, i - 1))}
-                            className="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/15 text-white flex items-center justify-center"
-                          >
-                            <Minus className="w-4 h-4" />
-                          </button>
-                          <span className="text-2xl font-mono font-black text-white">{heightInches} in</span>
-                          <button
-                            type="button"
-                            onClick={() => setHeightInches((i) => Math.min(11, i + 1))}
-                            className="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/15 text-white flex items-center justify-center"
-                          >
-                            <Plus className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
+                    <div className="text-xs font-semibold text-[#A8C9B0]/60">
+                      (~{effectiveHeightCm} cm)
                     </div>
                   </>
                 )}
-
-                <div className="p-3 rounded-2xl bg-[#09110D] border border-[#A8C9B0]/20 text-[11px] text-[#A8C9B0]/90 text-left">
-                  <span>Height contributes </span>
-                  <span className="font-bold text-white font-mono">+{(effectiveHeightCm * 6.25).toFixed(0)} kcal</span>
-                  <span> to your baseline BMR under the clinical Mifflin-St Jeor model.</span>
-                </div>
               </div>
 
-              <div className="pt-2 space-y-2">
-                <p className="text-xs text-center text-[#A8C9B0]/75 font-medium">
-                  We use this information to calculate an accurate calorie goal for you.
-                </p>
+              <div className="pt-2">
                 <button
                   type="button"
                   onClick={() => setStep(4)}
-                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer hover:bg-[#bde2c6] transition-all"
+                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] hover:bg-[#bde2c6] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md active:scale-[0.99]"
                 >
                   <span>Continue to Weight</span>
                   <ArrowRight className="w-5 h-5" />
@@ -789,16 +862,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
           )}
 
-          {/* STEP 4: Current Weight - Informational Bar with Full Clinical BMI Spectrum */}
+          {/* STEP 4: Current Weight */}
           {step === 4 && (
-            <div className="space-y-5 animate-fade-in">
+            <div className="space-y-6 animate-fade-in">
               <div className="flex items-center justify-between">
                 <button
                   type="button"
                   onClick={() => setStep(3)}
-                  className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1 cursor-pointer transition-colors"
+                  className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1.5 cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-white/5"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <ArrowLeft className="w-4 h-4" />
                   <span>Back</span>
                 </button>
 
@@ -807,7 +880,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleUnitChange('metric')}
-                    className={`px-2.5 py-1 rounded-lg transition-all ${
+                    className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
                       unitSystem === 'metric' ? 'bg-[#A8C9B0] text-[#0A0F0D] font-black' : 'text-[#A8C9B0]'
                     }`}
                   >
@@ -816,7 +889,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleUnitChange('imperial')}
-                    className={`px-2.5 py-1 rounded-lg transition-all ${
+                    className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
                       unitSystem === 'imperial' ? 'bg-[#A8C9B0] text-[#0A0F0D] font-black' : 'text-[#A8C9B0]'
                     }`}
                   >
@@ -826,147 +899,75 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               </div>
 
               <div>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#16241B] text-[#A8C9B0] border border-[#A8C9B0]/30 text-xs font-bold mb-2">
-                  <Scale className="w-3.5 h-3.5 text-[#A8C9B0]" />
-                  <span>Clinical Body Composition</span>
-                </div>
                 <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">What is your current weight?</h3>
-                <p className="text-xs text-[#A8C9B0]/80 mt-1">
-                  Current mass establishes your active baseline BMR, daily energy requirements, and protein floors.
-                </p>
+                <p className="text-xs text-[#A8C9B0]/70 mt-1">Directly type your weight</p>
               </div>
 
-              <div className="p-6 rounded-3xl bg-[#111A14]/90 border border-[#A8C9B0]/25 text-center space-y-4">
-                {/* Stepper and Number Display */}
-                <div className="flex items-center justify-center gap-4">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (unitSystem === 'metric') {
-                        setFormData((prev) => ({ ...prev, weightKg: Math.max(40, (prev.weightKg || 78) - 1) }));
-                      } else {
-                        setWeightLbs((w) => Math.max(88, w - 1));
-                      }
-                    }}
-                    className="w-11 h-11 rounded-2xl bg-white/5 hover:bg-white/15 text-[#A8C9B0] hover:text-white border border-[#A8C9B0]/30 flex items-center justify-center transition-all cursor-pointer"
-                  >
-                    <Minus className="w-5 h-5" />
-                  </button>
-
-                  <div className="min-w-[170px]">
-                    <div className="text-5xl sm:text-6xl font-black text-white font-mono">
-                      {unitSystem === 'metric' ? effectiveWeightKg : weightLbs}{' '}
-                      <span className="text-lg font-bold text-[#A8C9B0] font-sans">
-                        {unitSystem === 'metric' ? 'kg' : 'lbs'}
-                      </span>
-                    </div>
-                    <div className="text-xs font-semibold text-[#A8C9B0]/70 mt-1">
-                      {unitSystem === 'metric'
-                        ? `(~${Math.round(effectiveWeightKg * 2.20462)} lbs)`
-                        : `(~${(weightLbs * 0.453592).toFixed(1)} kg)`}
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (unitSystem === 'metric') {
-                        setFormData((prev) => ({ ...prev, weightKg: Math.min(200, (prev.weightKg || 78) + 1) }));
-                      } else {
-                        setWeightLbs((w) => Math.min(440, w + 1));
-                      }
-                    }}
-                    className="w-11 h-11 rounded-2xl bg-white/5 hover:bg-white/15 text-[#A8C9B0] hover:text-white border border-[#A8C9B0]/30 flex items-center justify-center transition-all cursor-pointer"
-                  >
-                    <Plus className="w-5 h-5" />
-                  </button>
-                </div>
-
-                {/* Range Slider */}
-                <div className="space-y-1 pt-1">
+              <div className="p-8 rounded-3xl bg-[#111A14]/90 border border-[#A8C9B0]/20 text-center space-y-6">
+                <div className="flex items-center justify-center gap-3">
                   <input
-                    type="range"
-                    min={unitSystem === 'metric' ? 40 : 88}
-                    max={unitSystem === 'metric' ? 200 : 440}
-                    value={unitSystem === 'metric' ? effectiveWeightKg : weightLbs}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      if (unitSystem === 'metric') {
-                        setFormData((prev) => ({ ...prev, weightKg: val }));
-                      } else {
-                        setWeightLbs(val);
+                    ref={weightInputRef}
+                    type="number"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    min={unitSystem === 'metric' ? 35 : 80}
+                    max={unitSystem === 'metric' ? 250 : 550}
+                    value={unitSystem === 'metric' ? (formData.weightKg || '') : (weightLbs || '')}
+                    autoFocus
+                    onFocus={(e) => e.target.select()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        setStep(5);
                       }
                     }}
-                    className="w-full accent-[#A8C9B0] cursor-pointer h-2 bg-white/10 rounded-lg"
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? 0 : parseInt(e.target.value, 10);
+                      if (unitSystem === 'metric') {
+                        setFormData((prev) => ({ ...prev, weightKg: isNaN(val) ? 0 : val }));
+                      } else {
+                        setWeightLbs(isNaN(val) ? 0 : val);
+                      }
+                    }}
+                    onBlur={() => {
+                      if (unitSystem === 'metric') {
+                        setFormData((prev) => ({
+                          ...prev,
+                          weightKg: Math.max(35, Math.min(250, prev.weightKg || 78)),
+                        }));
+                      } else {
+                        setWeightLbs((w) => Math.max(80, Math.min(550, w || 172)));
+                      }
+                    }}
+                    className="text-6xl sm:text-7xl font-black text-white font-mono tracking-tight text-center bg-[#070D09]/80 border-2 border-[#A8C9B0]/30 focus:border-[#A8C9B0] focus:ring-4 focus:ring-[#A8C9B0]/20 rounded-2xl w-40 sm:w-52 py-3 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    aria-label={`Weight in ${unitSystem === 'metric' ? 'kg' : 'lbs'}`}
                   />
-                  <div className="flex justify-between text-[10px] font-mono text-[#A8C9B0]/60">
-                    <span>{unitSystem === 'metric' ? '40 kg' : '88 lbs'}</span>
-                    <span>{unitSystem === 'metric' ? '120 kg' : '265 lbs'}</span>
-                    <span>{unitSystem === 'metric' ? '200 kg' : '440 lbs'}</span>
-                  </div>
+                  <span className="text-2xl font-bold text-[#A8C9B0]">
+                    {unitSystem === 'metric' ? 'kg' : 'lbs'}
+                  </span>
                 </div>
 
-                {/* Informational Clinical BMI Bar & Gauge */}
-                <div className="p-4 rounded-2xl bg-[#09110D] border border-[#A8C9B0]/25 space-y-2.5 text-left">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Scale className="w-4 h-4 text-[#A8C9B0]" />
-                      <span className="text-xs font-black uppercase tracking-wider text-white">
-                        Body Mass Index (BMI)
-                      </span>
-                    </div>
-                    <div className={`px-2.5 py-0.5 rounded-full text-xs font-black border ${currentBmiCat.badgeClass}`}>
-                      {currentBmiCat.label}
-                    </div>
-                  </div>
+                <div className="text-xs font-semibold text-[#A8C9B0]/60">
+                  {unitSystem === 'metric'
+                    ? `(~${Math.round((formData.weightKg || 78) * 2.20462)} lbs)`
+                    : `(~${Math.round((weightLbs || 172) * 0.453592)} kg)`}
+                </div>
 
-                  <div className="flex items-baseline justify-between">
-                    <span className="text-2xl font-black font-mono text-white">
-                      {currentBmi} <span className="text-xs font-normal text-[#A8C9B0]">BMI</span>
-                    </span>
-                    <span className="text-[11px] text-[#A8C9B0]/80">Clinical Healthy Floor: 18.5 – 24.9</span>
-                  </div>
-
-                  {/* 4-Segmented Visual Spectrum Bar with needle indicator */}
-                  <div className="relative pt-1 pb-1">
-                    <div className="h-3 rounded-full overflow-hidden flex bg-white/10 w-full gap-0.5">
-                      <div className="h-full bg-amber-500/50 w-[14%]" title="Underweight (<18.5)" />
-                      <div
-                        className="h-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)] w-[26%]"
-                        title="Normal (18.5-24.9)"
-                      />
-                      <div className="h-full bg-yellow-400/70 w-[20%]" title="Overweight (25-29.9)" />
-                      <div className="h-full bg-rose-500/50 w-[40%]" title="Obese (30+)" />
-                    </div>
-                    {/* Needle Indicator Marker */}
-                    <div
-                      className="absolute top-0 -mt-1 w-2.5 h-5 bg-white rounded-full shadow-[0_0_8px_rgba(255,255,255,0.9)] transition-all duration-150 -translate-x-1/2 border border-black/40 pointer-events-none"
-                      style={{ left: `${bmiBarPercent}%` }}
-                    />
-                  </div>
-
-                  <div className="flex justify-between text-[9px] font-mono text-[#A8C9B0]/70">
-                    <span>Underweight (&lt;18.5)</span>
-                    <span className="font-bold text-emerald-400">Normal (18.5–24.9)</span>
-                    <span>Overweight (25–29.9)</span>
-                    <span>Obese (30+)</span>
-                  </div>
-
-                  <div className="pt-2 border-t border-[#A8C9B0]/15 text-[11px] text-[#A8C9B0]/90 flex items-center justify-between">
-                    <span>Baseline Organ Energy (BMR):</span>
-                    <span className="font-mono font-bold text-white">~{bmr.toLocaleString()} kcal/day</span>
-                  </div>
+                {/* Clean, minimalist BMI indicator */}
+                <div className="pt-1 flex items-center justify-center gap-2 text-xs font-semibold text-[#A8C9B0]">
+                  <span>BMI: <strong className="text-white font-mono">{currentBmi}</strong></span>
+                  <span>•</span>
+                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${currentBmiCat.badgeClass}`}>
+                    {currentBmiCat.label}
+                  </span>
                 </div>
               </div>
 
-              <div className="pt-2 space-y-2">
-                <p className="text-xs text-center text-[#A8C9B0]/75 font-medium">
-                  We use this information to calculate an accurate calorie goal for you.
-                </p>
+              <div className="pt-2">
                 <button
                   type="button"
                   onClick={() => setStep(5)}
-                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer hover:bg-[#bde2c6] transition-all"
+                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] hover:bg-[#bde2c6] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md active:scale-[0.99]"
                 >
                   <span>Continue to Goal Weight</span>
                   <ArrowRight className="w-5 h-5" />
@@ -975,16 +976,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
           )}
 
-          {/* STEP 5: Goal Weight - Informational Target, Trajectory & WHO Guardrails */}
+          {/* STEP 5: Goal Weight */}
           {step === 5 && (
-            <div className="space-y-5 animate-fade-in">
+            <div className="space-y-6 animate-fade-in">
               <div className="flex items-center justify-between">
                 <button
                   type="button"
                   onClick={() => setStep(4)}
-                  className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1 cursor-pointer transition-colors"
+                  className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1.5 cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-white/5"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <ArrowLeft className="w-4 h-4" />
                   <span>Back</span>
                 </button>
 
@@ -993,7 +994,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleUnitChange('metric')}
-                    className={`px-2.5 py-1 rounded-lg transition-all ${
+                    className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
                       unitSystem === 'metric' ? 'bg-[#A8C9B0] text-[#0A0F0D] font-black' : 'text-[#A8C9B0]'
                     }`}
                   >
@@ -1002,7 +1003,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleUnitChange('imperial')}
-                    className={`px-2.5 py-1 rounded-lg transition-all ${
+                    className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
                       unitSystem === 'imperial' ? 'bg-[#A8C9B0] text-[#0A0F0D] font-black' : 'text-[#A8C9B0]'
                     }`}
                   >
@@ -1012,154 +1013,78 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               </div>
 
               <div>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#16241B] text-[#A8C9B0] border border-[#A8C9B0]/30 text-xs font-bold mb-2">
-                  <Trophy className="w-3.5 h-3.5 text-[#A8C9B0]" />
-                  <span>Goal Architecture & Timeline</span>
-                </div>
-                <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">What is your target goal weight?</h3>
-                <p className="text-xs text-[#A8C9B0]/80 mt-1">
-                  Your target defines caloric deficit requirements and is guarded by WHO minimum safety standards.
-                </p>
+                <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">What is your goal weight?</h3>
+                <p className="text-xs text-[#A8C9B0]/70 mt-1">Directly type your target weight</p>
               </div>
 
-              <div className="p-6 rounded-3xl bg-[#111A14]/90 border border-[#A8C9B0]/25 text-center space-y-4">
-                {/* Stepper and Number Display */}
-                <div className="flex items-center justify-center gap-4">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (unitSystem === 'metric') {
-                        setFormData((prev) => ({
-                          ...prev,
-                          goalWeightKg: Math.max(35, (prev.goalWeightKg || 73) - 1),
-                        }));
-                      } else {
-                        setGoalWeightLbs((w) => Math.max(77, w - 1));
-                      }
-                    }}
-                    className="w-11 h-11 rounded-2xl bg-white/5 hover:bg-white/15 text-[#A8C9B0] hover:text-white border border-[#A8C9B0]/30 flex items-center justify-center transition-all cursor-pointer"
-                  >
-                    <Minus className="w-5 h-5" />
-                  </button>
-
-                  <div className="min-w-[170px]">
-                    <div className="text-5xl sm:text-6xl font-black text-white font-mono">
-                      {unitSystem === 'metric' ? effectiveGoalWeightKg : goalWeightLbs}{' '}
-                      <span className="text-lg font-bold text-[#A8C9B0] font-sans">
-                        {unitSystem === 'metric' ? 'kg' : 'lbs'}
-                      </span>
-                    </div>
-                    <div className="text-xs font-semibold text-[#A8C9B0]/70 mt-1">
-                      {unitSystem === 'metric'
-                        ? `(~${Math.round(effectiveGoalWeightKg * 2.20462)} lbs)`
-                        : `(~${(goalWeightLbs * 0.453592).toFixed(1)} kg)`}
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (unitSystem === 'metric') {
-                        setFormData((prev) => ({
-                          ...prev,
-                          goalWeightKg: Math.min(180, (prev.goalWeightKg || 73) + 1),
-                        }));
-                      } else {
-                        setGoalWeightLbs((w) => Math.min(396, w + 1));
-                      }
-                    }}
-                    className="w-11 h-11 rounded-2xl bg-white/5 hover:bg-white/15 text-[#A8C9B0] hover:text-white border border-[#A8C9B0]/30 flex items-center justify-center transition-all cursor-pointer"
-                  >
-                    <Plus className="w-5 h-5" />
-                  </button>
-                </div>
-
-                {/* Range Slider */}
-                <div className="space-y-1 pt-1">
+              <div className="p-8 rounded-3xl bg-[#111A14]/90 border border-[#A8C9B0]/20 text-center space-y-6">
+                <div className="flex items-center justify-center gap-3">
                   <input
-                    type="range"
-                    min={unitSystem === 'metric' ? 35 : 77}
-                    max={unitSystem === 'metric' ? 180 : 396}
-                    value={unitSystem === 'metric' ? effectiveGoalWeightKg : goalWeightLbs}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      if (unitSystem === 'metric') {
-                        setFormData((prev) => ({ ...prev, goalWeightKg: val }));
-                      } else {
-                        setGoalWeightLbs(val);
+                    ref={goalWeightInputRef}
+                    type="number"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    min={unitSystem === 'metric' ? 35 : 75}
+                    max={unitSystem === 'metric' ? 250 : 550}
+                    value={unitSystem === 'metric' ? (formData.goalWeightKg || '') : (goalWeightLbs || '')}
+                    autoFocus
+                    onFocus={(e) => e.target.select()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        setStep(6);
                       }
                     }}
-                    className="w-full accent-[#A8C9B0] cursor-pointer h-2 bg-white/10 rounded-lg"
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? 0 : parseInt(e.target.value, 10);
+                      if (unitSystem === 'metric') {
+                        setFormData((prev) => ({ ...prev, goalWeightKg: isNaN(val) ? 0 : val }));
+                      } else {
+                        setGoalWeightLbs(isNaN(val) ? 0 : val);
+                      }
+                    }}
+                    onBlur={() => {
+                      if (unitSystem === 'metric') {
+                        setFormData((prev) => ({
+                          ...prev,
+                          goalWeightKg: Math.max(35, Math.min(250, prev.goalWeightKg || 73)),
+                        }));
+                      } else {
+                        setGoalWeightLbs((w) => Math.max(75, Math.min(550, w || 161)));
+                      }
+                    }}
+                    className="text-6xl sm:text-7xl font-black text-white font-mono tracking-tight text-center bg-[#070D09]/80 border-2 border-[#A8C9B0]/30 focus:border-[#A8C9B0] focus:ring-4 focus:ring-[#A8C9B0]/20 rounded-2xl w-40 sm:w-52 py-3 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    aria-label={`Target goal weight in ${unitSystem === 'metric' ? 'kg' : 'lbs'}`}
                   />
-                  <div className="flex justify-between text-[10px] font-mono text-[#A8C9B0]/60">
-                    <span>{unitSystem === 'metric' ? '35 kg' : '77 lbs'}</span>
-                    <span>{unitSystem === 'metric' ? '100 kg' : '220 lbs'}</span>
-                    <span>{unitSystem === 'metric' ? '180 kg' : '396 lbs'}</span>
-                  </div>
+                  <span className="text-2xl font-bold text-[#A8C9B0]">
+                    {unitSystem === 'metric' ? 'kg' : 'lbs'}
+                  </span>
                 </div>
 
-                {/* Trajectory Breakdown Grid */}
-                <div className="grid grid-cols-2 gap-2.5 text-left">
-                  <div className="p-3 rounded-xl bg-[#09110D] border border-[#A8C9B0]/20">
-                    <div className="text-[10px] uppercase font-bold text-[#A8C9B0]">Target Trajectory</div>
-                    <div className="text-sm font-black text-white font-mono mt-0.5">
-                      {effectiveGoalWeightKg < effectiveWeightKg
-                        ? `-${weightDeltaKg.toFixed(1)} kg (-${Math.round(weightDeltaKg * 2.20462)} lbs)`
-                        : effectiveGoalWeightKg > effectiveWeightKg
-                        ? `+${weightDeltaKg.toFixed(1)} kg (+${Math.round(weightDeltaKg * 2.20462)} lbs)`
-                        : 'Maintain Equilibrium'}
-                    </div>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-[#09110D] border border-[#A8C9B0]/20">
-                    <div className="text-[10px] uppercase font-bold text-[#A8C9B0]">Projected Goal BMI</div>
-                    <div className="text-sm font-black text-white font-mono mt-0.5">
-                      {goalBmi}{' '}
-                      <span className="text-[10px] font-normal text-[#A8C9B0]">
-                        ({goalBmiCat.label})
-                      </span>
-                    </div>
-                  </div>
+                <div className="flex items-center justify-center gap-2 text-xs font-semibold text-[#A8C9B0]">
+                  <span>Target Change:</span>
+                  <span className="font-bold text-white font-mono">
+                    {effectiveGoalWeightKg < effectiveWeightKg
+                      ? `-${weightDeltaKg.toFixed(1)} kg (-${Math.round(weightDeltaKg * 2.20462)} lbs)`
+                      : effectiveGoalWeightKg > effectiveWeightKg
+                      ? `+${weightDeltaKg.toFixed(1)} kg (+${Math.round(weightDeltaKg * 2.20462)} lbs)`
+                      : 'Maintain current weight'}
+                  </span>
                 </div>
 
-                {/* Estimated Journey Duration */}
-                {weightDeltaKg > 0 && (
-                  <div className="p-3 rounded-xl bg-[#111A14] border border-[#A8C9B0]/25 text-left flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-xs font-bold text-white">
-                      <Calendar className="w-4 h-4 text-[#A8C9B0]" />
-                      <span>Estimated Journey Duration</span>
-                    </div>
-                    <span className="font-mono font-bold text-xs text-[#A8C9B0]">
-                      ~{estimatedWeeks} weeks
-                    </span>
-                  </div>
-                )}
-
-                {/* Clinical Safety Floor Guardrail */}
-                {isGoalUnderweight ? (
-                  <div className="p-3.5 rounded-2xl bg-amber-950/70 border border-amber-500/40 text-amber-200 text-xs flex items-start gap-2.5 text-left animate-fade-in">
-                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                    <div>
-                      <span className="font-bold text-amber-300">Clinical Safety Floor: </span>
-                      The lowest safe weight for your height is {minSafeWeightKg} kg ({minSafeWeightLbs} lbs) based on WHO BMI 18.5. Fitbymacro enforces clinical guardrails to protect bone density and hormonal health.
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-2.5 rounded-xl bg-[#111A14] border border-[#A8C9B0]/25 text-[#A8C9B0] text-xs flex items-center justify-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-[#A8C9B0]" />
-                    <span>Medically safe goal range (BMI ≥ 18.5)</span>
+                {isGoalUnderweight && (
+                  <div className="p-3 rounded-2xl bg-amber-950/70 border border-amber-500/40 text-amber-200 text-xs flex items-center justify-center gap-2 text-center">
+                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>Lowest safe weight for your height is {minSafeWeightKg} kg ({minSafeWeightLbs} lbs) based on WHO BMI 18.5</span>
                   </div>
                 )}
               </div>
 
-              <div className="pt-2 space-y-2">
-                <p className="text-xs text-center text-[#A8C9B0]/75 font-medium">
-                  We use this information to calculate an accurate calorie goal for you.
-                </p>
+              <div className="pt-2">
                 <button
                   type="button"
                   onClick={() => setStep(6)}
-                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer hover:bg-[#bde2c6] transition-all"
+                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] hover:bg-[#bde2c6] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md active:scale-[0.99]"
                 >
                   <span>Continue to Activity</span>
                   <ArrowRight className="w-5 h-5" />
@@ -1168,26 +1093,25 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
           )}
 
-          {/* STEP 6: Activity Level - With Live TDEE Previews */}
+          {/* STEP 6: Activity Level */}
           {step === 6 && (
-            <div className="space-y-4 animate-fade-in">
-              <button
-                type="button"
-                onClick={() => setStep(5)}
-                className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back</span>
-              </button>
+            <div className="space-y-5 animate-fade-in">
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setStep(5)}
+                  className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1.5 cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-white/5"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back</span>
+                </button>
+                <span className="text-[11px] font-mono text-[#A8C9B0]/60">Step 6 of 7</span>
+              </div>
 
               <div>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#16241B] text-[#A8C9B0] border border-[#A8C9B0]/30 text-xs font-bold mb-2">
-                  <Activity className="w-3.5 h-3.5 text-[#A8C9B0]" />
-                  <span>TDEE Energy Multipliers</span>
-                </div>
-                <h3 className="text-2xl font-black text-white">Daily activity level?</h3>
-                <p className="text-xs text-[#A8C9B0]/80 mt-1">
-                  Select your routine to calculate your total maintenance burn above resting BMR (~{bmr} kcal).
+                <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">Daily activity level?</h3>
+                <p className="text-xs text-[#A8C9B0]/70 mt-1">
+                  Select your typical routine to calculate your total daily energy expenditure (~{bmr} kcal BMR).
                 </p>
               </div>
 
@@ -1195,25 +1119,25 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 {[
                   {
                     id: 'sedentary' as ActivityLevel,
-                    title: 'Sedentary (1.20x BMR)',
+                    title: 'Sedentary (1.20x)',
                     desc: 'Desk job, minimal daily movement, under 5k steps',
                     tdeeVal: Math.round(bmr * 1.2),
                   },
                   {
                     id: 'lightly_active' as ActivityLevel,
-                    title: 'Lightly Active (1.375x BMR)',
+                    title: 'Lightly Active (1.375x)',
                     desc: 'Light exercise 1-3 days/week, daily walks',
                     tdeeVal: Math.round(bmr * 1.375),
                   },
                   {
                     id: 'active' as ActivityLevel,
-                    title: 'Active (1.55x BMR)',
+                    title: 'Active (1.55x)',
                     desc: 'Moderate exercise 3-5 days/week, gym or running',
                     tdeeVal: Math.round(bmr * 1.55),
                   },
                   {
                     id: 'very_active' as ActivityLevel,
-                    title: 'Very Active (1.725x BMR)',
+                    title: 'Very Active (1.725x)',
                     desc: 'Hard exercise 6-7 days/week, athletic training',
                     tdeeVal: Math.round(bmr * 1.725),
                   },
@@ -1224,7 +1148,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     onClick={() => setFormData((prev) => ({ ...prev, activityLevel: item.id }))}
                     className={`w-full p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between ${
                       formData.activityLevel === item.id
-                        ? 'bg-[#18261E] border-[#A8C9B0] text-white ring-1 ring-[#A8C9B0]/40'
+                        ? 'bg-[#18261E] border-[#A8C9B0] text-white ring-2 ring-[#A8C9B0]/40'
                         : 'bg-[#111A14]/70 border-[#A8C9B0]/20 text-white/80 hover:border-[#A8C9B0]/40'
                     }`}
                   >
@@ -1240,14 +1164,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 ))}
               </div>
 
-              <div className="pt-2 space-y-2">
-                <p className="text-xs text-center text-[#A8C9B0]/75 font-medium">
-                  We use this information to calculate an accurate calorie goal for you.
-                </p>
+              <div className="pt-2">
                 <button
                   type="button"
                   onClick={() => setStep(7)}
-                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer hover:bg-[#bde2c6] transition-all"
+                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] hover:bg-[#bde2c6] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md active:scale-[0.99]"
                 >
                   <span>Continue to Pace</span>
                   <ArrowRight className="w-5 h-5" />
@@ -1256,25 +1177,24 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
           )}
 
-          {/* STEP 7: Pace - With Deficit & Calorie Outcome Previews */}
+          {/* STEP 7: Pace */}
           {step === 7 && (
-            <div className="space-y-4 animate-fade-in">
-              <button
-                type="button"
-                onClick={() => setStep(6)}
-                className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back</span>
-              </button>
+            <div className="space-y-5 animate-fade-in">
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setStep(6)}
+                  className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1.5 cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-white/5"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back</span>
+                </button>
+                <span className="text-[11px] font-mono text-[#A8C9B0]/60">Step 7 of 7</span>
+              </div>
 
               <div>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#16241B] text-[#A8C9B0] border border-[#A8C9B0]/30 text-xs font-bold mb-2">
-                  <Flame className="w-3.5 h-3.5 text-[#A8C9B0]" />
-                  <span>Caloric Deficit Rate</span>
-                </div>
-                <h3 className="text-2xl font-black text-white">Target pace of change?</h3>
-                <p className="text-xs text-[#A8C9B0]/80 mt-1">
+                <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">Target pace of change?</h3>
+                <p className="text-xs text-[#A8C9B0]/70 mt-1">
                   Adjust your weekly rate. 1 lb of fat equals ~3,500 kcal (500 kcal daily adjustment).
                 </p>
               </div>
@@ -1322,7 +1242,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     }
                     className={`w-full p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between ${
                       formData.weightLossPace === pace.id
-                        ? 'bg-[#18261E] border-[#A8C9B0] text-white ring-1 ring-[#A8C9B0]/40'
+                        ? 'bg-[#18261E] border-[#A8C9B0] text-white ring-2 ring-[#A8C9B0]/40'
                         : 'bg-[#111A14]/70 border-[#A8C9B0]/20 text-white/80 hover:border-[#A8C9B0]/40'
                     }`}
                   >
@@ -1340,14 +1260,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 ))}
               </div>
 
-              <div className="pt-2 space-y-2">
-                <p className="text-xs text-center text-[#A8C9B0]/75 font-medium">
-                  We use this information to calculate an accurate calorie goal for you.
-                </p>
+              <div className="pt-2">
                 <button
                   type="button"
                   onClick={() => setStep(8)}
-                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer hover:bg-[#bde2c6] transition-all"
+                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] hover:bg-[#bde2c6] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md active:scale-[0.99]"
                 >
                   <span>Continue to {activeProvider.name} Setup</span>
                   <ArrowRight className="w-5 h-5" />

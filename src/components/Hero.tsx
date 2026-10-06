@@ -12,7 +12,7 @@ import {
   Mic,
 } from 'lucide-react';
 import userAvatarImg from '../assets/images/user_avatar_chat_1790583044931.jpg';
-import fitbymacroAvatarImg from '../assets/images/wellfit_brand_logo_1789842729656.jpg';
+import fitbymacroAvatarImg from '../assets/images/fitbymacro_brand_logo_1789842729656.jpg';
 
 interface HeroProps {
   onOpenFunnel: () => void;
@@ -239,10 +239,11 @@ export const Hero: React.FC<HeroProps> = ({ onOpenFunnel }) => {
             <div className="w-full pt-1">
               <button
                 id="mobile-hero-primary-cta"
-                onClick={onOpenFunnel}
+                type="button"
+                onClick={() => onOpenFunnel()}
                 className="w-full py-4 px-6 rounded-2xl text-base font-black text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all shadow-xl shadow-[#1B3E09]/20 flex items-center justify-center gap-2 cursor-pointer border border-[#1B3E09]/10"
               >
-                <span>Try FitbyMacro Free</span>
+                <span>Calculate My Macros</span>
                 <ArrowRight className="w-5 h-5" />
               </button>
             </div>
@@ -315,10 +316,11 @@ export const Hero: React.FC<HeroProps> = ({ onOpenFunnel }) => {
             <div className="w-full flex items-center gap-3.5 pt-2">
               <button
                 id="hero-primary-cta"
-                onClick={onOpenFunnel}
+                type="button"
+                onClick={() => onOpenFunnel()}
                 className="px-8 py-4 rounded-2xl text-base font-black text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all shadow-xl shadow-[#1B3E09]/20 flex items-center justify-center gap-2.5 cursor-pointer group border border-[#1B3E09]/10"
               >
-                <span>Try FitbyMacro Free</span>
+                <span>Calculate My Macros</span>
                 <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
               </button>
 

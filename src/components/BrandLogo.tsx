@@ -1,5 +1,5 @@
 import React from 'react';
-import brandLogoSrc from '../assets/images/wellfit_brand_logo_1789842729656.jpg';
+import brandLogoSrc from '../assets/images/fitbymacro_brand_logo_1789842729656.jpg';
 
 interface BrandLogoProps {
   className?: string;

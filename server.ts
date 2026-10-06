@@ -140,14 +140,14 @@ const tokenDatabase: Record<string, DashboardUserPayload> = {
     ],
     lastSyncedAt: 'Just now via WhatsApp',
   },
-  wellfit_demo_token: {
+  fitbymacro_demo_token: {
     user: {
       id: 'usr_demo_02',
       name: 'Jordan Lee',
       phoneNumber: '+1 (555) 890-1234',
       goalPace: '0.5 lb / week (Slow & sustainable)',
       joinedDate: 'Sep 18, 2026',
-      token: 'wellfit_demo_token',
+      token: 'fitbymacro_demo_token',
     },
     summary: {
       dailyGoal: 2200,
@@ -213,6 +213,7 @@ const tokenDatabase: Record<string, DashboardUserPayload> = {
     lastSyncedAt: '3 minutes ago via WhatsApp',
   },
 };
+tokenDatabase.wellfit_demo_token = tokenDatabase.fitbymacro_demo_token;
 
 // =========================================================================
 // PRISMA USER DATABASE & WHATSAPP BOT INTEGRATION

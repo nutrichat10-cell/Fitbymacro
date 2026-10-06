@@ -104,15 +104,15 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </nav>
 
-          {/* Right Action: [ START TODAY CTA ] & [ Side Menu Toggle ] */}
+          {/* Right Action: [ Calculate My Macros CTA ] & [ Side Menu Toggle ] */}
           <div className="flex items-center gap-1.5 sm:gap-3">
             <button
               id="nav-try-free-btn"
               type="button"
-              onClick={onOpenFunnel}
-              className="inline-flex items-center gap-1 sm:gap-2 px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs md:text-sm font-extrabold tracking-wide uppercase text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all shadow-md shadow-[#1B3E09]/20 cursor-pointer shrink-0"
+              onClick={() => onOpenFunnel?.()}
+              className="inline-flex items-center gap-1 sm:gap-2 px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs md:text-sm font-extrabold tracking-wide text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all shadow-md shadow-[#1B3E09]/20 cursor-pointer shrink-0"
             >
-              <span>START TODAY</span>
+              <span>Calculate My Macros</span>
               <ArrowRight className="w-3 h-3 sm:w-4 sm:h-4" />
             </button>
 
@@ -246,7 +246,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               }}
               className="w-full py-3.5 px-4 rounded-2xl text-center font-black text-sm text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] flex items-center justify-center gap-2 shadow-md shadow-[#1B3E09]/15 cursor-pointer transition-all"
             >
-              <span>Start Free Trial</span>
+              <span>Calculate My Macros</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

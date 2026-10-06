@@ -7,7 +7,7 @@ interface OpeningScreenProps {
   onOpenFunnel?: () => void;
 }
 
-export const OpeningScreen: React.FC<OpeningScreenProps> = ({ onExplore }) => {
+export const OpeningScreen: React.FC<OpeningScreenProps> = ({ onExplore, onOpenFunnel }) => {
   const touchStartY = useRef<number | null>(null);
 
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -99,8 +99,11 @@ export const OpeningScreen: React.FC<OpeningScreenProps> = ({ onExplore }) => {
         <h1 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-white leading-tight max-w-xl mx-auto">
           Build the body you’re working for.
         </h1>
-        <p className="mt-2.5 text-xs sm:text-sm text-[#A8C9B0] font-medium tracking-wide">
-          WhatsApp nutrition coaching · 5-day free trial
+        <p
+          onClick={() => onOpenFunnel?.()}
+          className="mt-2.5 text-xs sm:text-sm text-[#A8C9B0] font-medium tracking-wide cursor-pointer hover:text-white transition-colors"
+        >
+          Calculate My Macros
         </p>
 
         {/* Bottom Bar: Swipe Down Feature */}

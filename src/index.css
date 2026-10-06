@@ -24,6 +24,16 @@
     background-color: #F9FBF9;
     color: #1B3E09;
   }
+
+  /* Direct, classic & sleek number inputs: remove all browser stepper arrows */
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
 }
 
 /* Sleek custom scrollbar matching the Moss palette */
@@ -151,4 +161,15 @@
 
 .brand-card-border:hover {
   border-color: rgba(27, 62, 9, 0.15);
+}
+
+/* Eliminate native number input spinners / arrows across all browsers */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
 }
