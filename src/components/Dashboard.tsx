@@ -230,8 +230,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout, onBackToLanding,
   const [selectedDateKey, setSelectedDateKey] = useState<string>('2026-10-01');
   
   // Interactive Comfort Features:
-  // 1. Goal Phase Preset: 'deficit' | 'maintain' | 'surplus'
-  const [goalMode, setGoalMode] = useState<'deficit' | 'maintain' | 'surplus'>('maintain');
+  // 1. Goal Phase Preset: 'cut' | 'maintain' | 'gain'
+  const [goalMode, setGoalMode] = useState<'cut' | 'maintain' | 'gain'>('maintain');
   
   // 2. Hydration Tracker: water glasses (out of 8)
   const [waterGlasses, setWaterGlasses] = useState<number>(6);
@@ -270,10 +270,24 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout, onBackToLanding,
     historicalDays.find((d) => d.dateKey === selectedDateKey) ||
     historicalDays[historicalDays.length - 1];
 
+  // Helper to format date naturally: e.g. Friday, September 25
+  const formatFullDate = (dateKey: string, dayFullName: string) => {
+    const parts = dateKey.split('-');
+    if (parts.length < 3) return dayFullName;
+    const months = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+    const monthIndex = parseInt(parts[1], 10) - 1;
+    const dayNum = parseInt(parts[2], 10);
+    const monthName = months[monthIndex] || parts[1];
+    return `${dayFullName}, ${monthName} ${dayNum}`;
+  };
+
   // Adjust calorie & macro goals dynamically based on selected goal mode
-  const goalMultiplier = goalMode === 'deficit' ? 0.82 : goalMode === 'surplus' ? 1.14 : 1.0;
+  const goalMultiplier = goalMode === 'cut' ? 0.82 : goalMode === 'gain' ? 1.14 : 1.0;
   const currentCaloriesGoal = Math.round(selectedDay.caloriesGoal * goalMultiplier);
-  const currentProteinGoal = Math.round(selectedDay.proteinGoal * (goalMode === 'surplus' ? 1.1 : 1.0));
+  const currentProteinGoal = Math.round(selectedDay.proteinGoal * (goalMode === 'gain' ? 1.1 : 1.0));
   const currentCarbsGoal = Math.round(selectedDay.carbsGoal * goalMultiplier);
   const currentFatsGoal = Math.round(selectedDay.fatsGoal * goalMultiplier);
 
@@ -370,131 +384,118 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout, onBackToLanding,
 
       <div className="max-w-4xl mx-auto space-y-3.5 sm:space-y-4">
         {/* ========================================================= */}
-        {/* 1. MINIMALIST FLOATING HEADER BAR                          */}
+        {/* 1. CLEAN COMPACT HEADER                                   */}
         {/* ========================================================= */}
-        <header className="sticky top-2 sm:top-3 z-30 bg-white/90 backdrop-blur-md border border-[#1B3E09]/[0.06] rounded-2xl px-3 sm:px-4 py-2 sm:py-2.5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] flex items-center justify-between gap-2 sm:gap-3 transition-all">
-          {/* Left: Back button sewn to navigate to main site */}
-          <div className="flex items-center gap-2">
-            {onBackToLanding && (
-              <button
-                type="button"
-                onClick={onBackToLanding}
-                className="flex items-center gap-1.5 text-xs font-bold text-[#1B3E09]/75 hover:text-[#1B3E09] hover:bg-[#1B3E09]/5 px-2.5 py-1.5 rounded-xl transition-all cursor-pointer group active:scale-95"
-                title="Return to Website"
-                aria-label="Return to Website"
-              >
-                <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform" />
-                <span className="hidden sm:inline font-semibold">Website</span>
-              </button>
-            )}
-          </div>
-
-          {/* Middle: FITBYMACRO logo & all-caps typography */}
-          <div className="flex items-center gap-2">
+        <header className="sticky top-2 sm:top-3 z-30 bg-white border border-[#1B3E09]/[0.08] rounded-2xl px-3 sm:px-4 py-1.5 sm:py-2 shadow-xs flex items-center justify-between gap-3 transition-all">
+          {/* Left: FITBYMACRO Brand Logo */}
+          <div className="flex items-center gap-2.5">
             <BrandLogo size="xs" showGlow={false} />
-            <span className="font-black text-xs sm:text-sm tracking-widest uppercase text-[#1B3E09]">
+            <span className="font-black text-xs sm:text-sm tracking-wider uppercase text-[#1B3E09]">
               FITBYMACRO
             </span>
             {token && (
-              <span className="text-[10px] font-mono font-bold bg-[#EBF3EC] text-[#1B3E09] px-2 py-0.5 rounded-full border border-[#1B3E09]/[0.06] hidden sm:inline-block">
+              <span className="text-[10px] font-mono font-bold bg-[#EBF3EC] text-[#1B3E09] px-2 py-0.5 rounded-full border border-[#1B3E09]/[0.06] hidden md:inline-block">
                 Token: {token}
               </span>
             )}
           </div>
 
-          {/* Right: WhatsApp green button to return to bot chat + subtle logout */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* Right: WhatsApp secondary action + icon-only exit & logout with min 44x44px touch targets */}
+          <div className="flex items-center gap-1 sm:gap-1.5">
             <a
               href="https://wa.me/your_whatsapp_bot_number"
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-1.5 bg-[#25D366] hover:bg-[#20bd5a] text-white px-3 sm:px-3.5 py-1.5 rounded-xl font-bold transition-all text-xs cursor-pointer shadow-xs hover:shadow-sm active:scale-[0.98]"
-              title="Return to WhatsApp bot chat"
+              className="min-h-[44px] px-3 py-2 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold text-[#1B3E09] bg-[#EBF3EC]/80 hover:bg-[#EBF3EC] border border-[#1B3E09]/[0.08] transition-all cursor-pointer active:scale-95"
+              title="Open WhatsApp chat"
+              aria-label="Open WhatsApp chat"
             >
-              <MessageSquare className="w-3.5 h-3.5 fill-white/20" />
-              <span className="font-extrabold tracking-tight">WhatsApp</span>
+              <MessageSquare className="w-4 h-4 text-[#1B3E09]/80 shrink-0" />
+              <span className="hidden sm:inline font-semibold">WhatsApp</span>
             </a>
+
+            {onBackToLanding && (
+              <button
+                type="button"
+                onClick={onBackToLanding}
+                className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#1B3E09]/70 hover:text-[#1B3E09] hover:bg-[#1B3E09]/5 transition-all cursor-pointer active:scale-95"
+                title="Return to Website"
+                aria-label="Return to Website"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+            )}
 
             <button
               type="button"
               onClick={onLogout}
-              className="p-1.5 rounded-xl text-[#1B3E09]/50 hover:text-[#1B3E09] hover:bg-[#1B3E09]/5 transition-colors cursor-pointer active:scale-95"
+              className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#1B3E09]/70 hover:text-[#1B3E09] hover:bg-[#1B3E09]/5 transition-all cursor-pointer active:scale-95"
               title="Logout"
               aria-label="Logout"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-4 h-4" />
             </button>
           </div>
         </header>
 
         {/* ========================================================= */}
-        {/* 2. DATE & DAY RECORDING + 7-DAY MEMORY HISTORY STRIP      */}
+        {/* 2. DATE SELECTOR & 7-DAY HISTORY STRIP                   */}
         {/* ========================================================= */}
-        <section className="bg-white border border-[#1B3E09]/[0.08] rounded-2xl p-3 sm:p-3.5 shadow-2xs space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Calendar className="w-3.5 h-3.5 text-[#1B3E09]" />
-              <h2 className="text-xs sm:text-sm font-black text-[#1B3E09] tracking-tight">
-                {selectedDay.isToday ? (
-                  <>Today · {selectedDay.dayFullName}, Oct 1</>
-                ) : (
-                  <>{selectedDay.dayFullName} · {selectedDay.formattedDate}</>
-                )}
+        <section className="bg-white border border-[#1B3E09]/[0.08] rounded-2xl p-3 sm:p-4 shadow-xs space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#1B3E09]/60 block mb-0.5">
+                Today’s Nutrition
+              </span>
+              <h2 className="text-sm sm:text-base font-black text-[#1B3E09] tracking-tight">
+                {formatFullDate(selectedDay.dateKey, selectedDay.dayFullName)}
               </h2>
-              {selectedDay.isToday ? (
-                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-[#1B3E09] text-[#EBF3EC]">
-                  Live
-                </span>
-              ) : (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EBF3EC] text-[#1B3E09]">
-                  Historical Memory
-                </span>
-              )}
             </div>
 
-            <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#1B3E09]/70">
-              <History className="w-3.5 h-3.5 text-[#1B3E09]" />
-              <span>7-Day Log</span>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1B3E09]/70 bg-[#F4F7F4] px-3 py-1.5 rounded-xl border border-[#1B3E09]/[0.06]">
+              <History className="w-3.5 h-3.5 text-[#1B3E09]/80 shrink-0" />
+              <span>7-Day History</span>
             </div>
           </div>
 
-          {/* Interactive Past 7-Day Memory Strip (Tap to view that day's full log) */}
+          {/* Interactive Past 7-Day History Strip (Hierarchical Fri / 25) */}
           <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
             {historicalDays.map((day) => {
               const isSelected = day.dateKey === selectedDateKey;
+              const dayNum = day.dateKey.split('-')[2];
               return (
                 <button
                   key={day.dateKey}
                   type="button"
                   onClick={() => setSelectedDateKey(day.dateKey)}
-                  className={`py-2 px-1 rounded-xl text-center transition-all duration-200 cursor-pointer flex flex-col items-center justify-between relative border active:scale-95 ${
+                  className={`min-h-[52px] sm:min-h-[58px] py-2 px-1 rounded-xl text-center transition-all duration-200 cursor-pointer flex flex-col items-center justify-center relative border active:scale-95 ${
                     isSelected
                       ? 'bg-[#1B3E09] text-[#EBF3EC] border-[#1B3E09] shadow-xs'
-                      : 'bg-[#F9FBF9] hover:bg-[#EBF3EC]/60 text-[#1B3E09] border-[#1B3E09]/[0.08]'
+                      : 'bg-[#F9FBF9] hover:bg-[#EBF3EC]/60 text-[#1B3E09] border-[#1B3E09]/[0.06]'
                   }`}
                 >
                   <span
-                    className={`text-[10px] sm:text-xs font-bold leading-tight ${
+                    className={`text-[11px] font-bold leading-tight ${
                       isSelected ? 'text-[#EBF3EC]/80' : 'text-[#1B3E09]/60'
                     }`}
                   >
                     {day.dayName}
                   </span>
 
-                  <span className="text-xs sm:text-sm font-black font-mono my-0.5">
-                    {day.dateKey.split('-')[2]}
+                  <span className="text-xs sm:text-sm font-black font-mono leading-tight mt-0.5">
+                    {dayNum}
                   </span>
 
-                  {/* Daily Goal Status Indicator */}
+                  {/* Indicator dot */}
                   <span
-                    className={`w-1.5 h-1.5 rounded-full transition-colors ${
+                    className={`w-1.5 h-1.5 rounded-full mt-1 transition-colors ${
                       day.isToday
                         ? isSelected
                           ? 'bg-[#00A884]'
                           : 'bg-[#00A884] animate-pulse'
                         : isSelected
                         ? 'bg-[#EBF3EC]'
-                        : 'bg-[#1B3E09]/40'
+                        : 'bg-[#1B3E09]/30'
                     }`}
                   />
                 </button>
@@ -504,34 +505,39 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout, onBackToLanding,
         </section>
 
         {/* ========================================================= */}
-        {/* 3. AT-A-GLANCE FULL DAILY NUTRITION CARD (ALL ON ONE SCREEN)*/}
+        {/* 3. HERO SECTION: DAILY GOAL & CALORIES & MACROS          */}
         {/* ========================================================= */}
-        <section className="bg-[#EBF3EC] border border-[#1B3E09]/[0.08] rounded-2xl p-4 sm:p-5 shadow-sm text-[#1B3E09] space-y-3.5 transition-all">
-          {/* Top Row: Goal Phase Switcher (Comfort Feature) */}
-          <div className="flex items-center justify-between gap-2 border-b border-[#1B3E09]/[0.06] pb-2.5 flex-wrap">
-            <div className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-[#1B3E09]/75">
-              <Target className="w-3.5 h-3.5 text-[#1B3E09]" />
-              <span>Target Phase:</span>
+        <section className="bg-white border border-[#1B3E09]/[0.08] rounded-3xl p-4 sm:p-6 shadow-sm text-[#1B3E09] space-y-4 sm:space-y-5 transition-all">
+          {/* Top: Daily Goal Header & Cut | Maintain | Gain Toggle */}
+          <div className="flex items-center justify-between gap-3 border-b border-[#1B3E09]/[0.06] pb-3.5 flex-wrap">
+            <div>
+              <div className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-[#1B3E09]/75 mb-1">
+                <Target className="w-3.5 h-3.5 text-[#1B3E09]" />
+                <span>Daily Goal</span>
+              </div>
+              <div className="text-xs text-[#1B3E09]/70 font-medium">
+                Daily calorie target: <span className="font-extrabold text-[#1B3E09] font-mono text-sm">{currentCaloriesGoal.toLocaleString()} kcal</span>
+              </div>
             </div>
 
-            <div className="inline-flex p-0.5 bg-white rounded-xl border border-[#1B3E09]/[0.08] text-[11px] font-bold">
+            <div className="inline-flex p-1 bg-[#F4F7F4] rounded-xl border border-[#1B3E09]/[0.06] text-xs font-bold">
               <button
                 type="button"
-                onClick={() => setGoalMode('deficit')}
-                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-                  goalMode === 'deficit'
-                    ? 'bg-[#1B3E09] text-[#EBF3EC] shadow-2xs'
+                onClick={() => setGoalMode('cut')}
+                className={`min-h-[36px] px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
+                  goalMode === 'cut'
+                    ? 'bg-[#1B3E09] text-white shadow-2xs font-extrabold'
                     : 'text-[#1B3E09]/70 hover:text-[#1B3E09]'
                 }`}
               >
-                Deficit
+                Cut
               </button>
               <button
                 type="button"
                 onClick={() => setGoalMode('maintain')}
-                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                className={`min-h-[36px] px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
                   goalMode === 'maintain'
-                    ? 'bg-[#1B3E09] text-[#EBF3EC] shadow-2xs'
+                    ? 'bg-[#1B3E09] text-white shadow-2xs font-extrabold'
                     : 'text-[#1B3E09]/70 hover:text-[#1B3E09]'
                 }`}
               >
@@ -539,56 +545,56 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout, onBackToLanding,
               </button>
               <button
                 type="button"
-                onClick={() => setGoalMode('surplus')}
-                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-                  goalMode === 'surplus'
-                    ? 'bg-[#1B3E09] text-[#EBF3EC] shadow-2xs'
+                onClick={() => setGoalMode('gain')}
+                className={`min-h-[36px] px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
+                  goalMode === 'gain'
+                    ? 'bg-[#1B3E09] text-white shadow-2xs font-extrabold'
                     : 'text-[#1B3E09]/70 hover:text-[#1B3E09]'
                 }`}
               >
-                Surplus
+                Gain
               </button>
             </div>
           </div>
 
-          {/* Main Calorie Progress Row */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <div className="flex items-center gap-1.5">
-                <div className="w-6 h-6 rounded-lg bg-[#1B3E09] text-[#EBF3EC] flex items-center justify-center">
-                  <Flame className="w-3.5 h-3.5 fill-[#EBF3EC]/20" />
+          {/* Hero Calories Area (Calorie Target displayed only once above) */}
+          <div className="space-y-3 bg-[#F4F7F4]/60 rounded-2xl p-4 sm:p-5 border border-[#1B3E09]/[0.06]">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-[#1B3E09] text-[#EBF3EC] flex items-center justify-center shadow-xs">
+                  <Flame className="w-4 h-4 fill-[#EBF3EC]/20" />
                 </div>
-                <span className="text-xs font-black tracking-tight uppercase">
-                  Calories
-                </span>
-                <span className="text-[10px] font-mono text-[#1B3E09]/75 font-bold">
-                  ({caloriesPercentage}%)
-                </span>
+                <div>
+                  <span className="text-xs font-black uppercase tracking-wider text-[#1B3E09]/80">
+                    Calories
+                  </span>
+                  <span className="text-[11px] font-mono text-[#1B3E09]/60 font-bold ml-1.5">
+                    ({caloriesPercentage}%)
+                  </span>
+                </div>
               </div>
 
-              <span className="text-[11px] font-extrabold bg-white px-2.5 py-0.5 rounded-lg border border-[#1B3E09]/[0.08] shadow-2xs">
+              <span className="text-xs font-bold bg-white text-[#1B3E09] px-3 py-1 rounded-xl border border-[#1B3E09]/[0.08] shadow-2xs">
                 {selectedDay.isToday ? (
-                  `${caloriesRemaining} kcal remaining`
+                  caloriesRemaining > 0 ? `${caloriesRemaining.toLocaleString()} kcal remaining` : 'Goal reached 🎉'
                 ) : (
-                  `${selectedDay.caloriesConsumed} / ${currentCaloriesGoal} kcal`
+                  caloriesRemaining > 0 ? `${caloriesRemaining.toLocaleString()} kcal remaining` : 'Goal met'
                 )}
               </span>
             </div>
 
-            {/* High-visibility Calorie Bar with smooth spring width */}
-            <div className="flex items-baseline justify-between mb-1.5">
-              <div className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-[#1B3E09]">
-                {selectedDay.caloriesConsumed.toLocaleString()}{' '}
-                <span className="text-xs sm:text-sm font-semibold text-[#1B3E09]/75">
-                  / {currentCaloriesGoal.toLocaleString()} kcal
-                </span>
-              </div>
-              <span className="text-[10px] font-bold text-[#1B3E09]/80 uppercase tracking-wide">
-                Target: {currentCaloriesGoal} kcal
+            {/* Consumed Calories Headline */}
+            <div className="flex items-baseline gap-2">
+              <span className="text-3xl sm:text-4xl font-black font-mono tracking-tight text-[#1B3E09]">
+                {selectedDay.caloriesConsumed.toLocaleString()}
+              </span>
+              <span className="text-xs sm:text-sm font-bold text-[#1B3E09]/60 uppercase tracking-wider">
+                kcal consumed
               </span>
             </div>
 
-            <div className="w-full bg-white/70 h-2.5 rounded-full overflow-hidden border border-[#1B3E09]/[0.08]">
+            {/* High-visibility Progress Bar */}
+            <div className="w-full bg-white h-3 rounded-full overflow-hidden border border-[#1B3E09]/[0.08]">
               <div
                 className="bg-[#1B3E09] h-full rounded-full transition-all duration-700 ease-out"
                 style={{ width: `${caloriesPercentage}%` }}
@@ -596,35 +602,35 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout, onBackToLanding,
             </div>
           </div>
 
-          {/* 3 Macro Gauges side-by-side on ALL screens (Clean 3-column micro-grid) */}
-          <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-3 border-t border-[#1B3E09]/[0.08]">
+          {/* 3 Macro Gauges side-by-side (Clean 3-column micro-grid) */}
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5 pt-1">
             {/* 1. Protein */}
-            <div className="bg-white rounded-xl p-2.5 sm:p-3 border border-[#1B3E09]/[0.08] flex flex-col justify-between shadow-2xs hover:shadow-xs transition-shadow">
+            <div className="bg-[#F9FBF9] rounded-2xl p-3 sm:p-3.5 border border-[#1B3E09]/[0.08] flex flex-col justify-between shadow-2xs hover:shadow-xs transition-shadow">
               <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-black uppercase tracking-wider text-[#1B3E09]">
+                <span className="text-[11px] font-black uppercase tracking-wider text-[#1B3E09]">
                   Protein
                 </span>
-                <Apple className="w-3 h-3 text-[#1B3E09]/60" />
+                <Apple className="w-3.5 h-3.5 text-[#1B3E09]/60" />
               </div>
 
-              <div className="text-base sm:text-lg font-black font-mono text-[#1B3E09] leading-tight">
+              <div className="text-lg sm:text-xl font-black font-mono text-[#1B3E09] leading-tight">
                 {selectedDay.protein}g
               </div>
 
-              <div className="text-[10px] font-semibold text-[#1B3E09]/70 leading-none mt-0.5">
+              <div className="text-[11px] font-semibold text-[#1B3E09]/60 leading-none mt-0.5">
                 Goal: {currentProteinGoal}g
               </div>
 
-              <div className="w-full bg-[#F9FBF9] h-1.5 rounded-full mt-2 overflow-hidden border border-[#1B3E09]/[0.06]">
+              <div className="w-full bg-white h-1.5 rounded-full mt-2.5 overflow-hidden border border-[#1B3E09]/[0.06]">
                 <div
                   className="bg-[#1B3E09] h-full rounded-full transition-all duration-700 ease-out"
                   style={{ width: `${proteinPercentage}%` }}
                 />
               </div>
 
-              <span className="text-[9.5px] font-bold text-[#1B3E09] mt-1.5 leading-none block">
+              <span className="text-[10px] font-bold text-[#1B3E09]/80 mt-1.5 leading-none block">
                 {selectedDay.protein >= currentProteinGoal ? (
-                  <span className="text-emerald-800">Goal met ✓</span>
+                  <span className="text-emerald-700 font-extrabold">Goal met ✓</span>
                 ) : (
                   `${currentProteinGoal - selectedDay.protein}g left`
                 )}
@@ -632,94 +638,102 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout, onBackToLanding,
             </div>
 
             {/* 2. Carbs */}
-            <div className="bg-white rounded-xl p-2.5 sm:p-3 border border-[#1B3E09]/[0.08] flex flex-col justify-between shadow-2xs hover:shadow-xs transition-shadow">
+            <div className="bg-[#F9FBF9] rounded-2xl p-3 sm:p-3.5 border border-[#1B3E09]/[0.08] flex flex-col justify-between shadow-2xs hover:shadow-xs transition-shadow">
               <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-black uppercase tracking-wider text-[#1B3E09]">
+                <span className="text-[11px] font-black uppercase tracking-wider text-[#1B3E09]">
                   Carbs
                 </span>
-                <Activity className="w-3 h-3 text-[#1B3E09]/60" />
+                <Activity className="w-3.5 h-3.5 text-[#1B3E09]/60" />
               </div>
 
-              <div className="text-base sm:text-lg font-black font-mono text-[#1B3E09] leading-tight">
+              <div className="text-lg sm:text-xl font-black font-mono text-[#1B3E09] leading-tight">
                 {selectedDay.carbs}g
               </div>
 
-              <div className="text-[10px] font-semibold text-[#1B3E09]/70 leading-none mt-0.5">
+              <div className="text-[11px] font-semibold text-[#1B3E09]/60 leading-none mt-0.5">
                 Goal: {currentCarbsGoal}g
               </div>
 
-              <div className="w-full bg-[#F9FBF9] h-1.5 rounded-full mt-2 overflow-hidden border border-[#1B3E09]/[0.06]">
+              <div className="w-full bg-white h-1.5 rounded-full mt-2.5 overflow-hidden border border-[#1B3E09]/[0.06]">
                 <div
                   className="bg-[#1B3E09] h-full rounded-full transition-all duration-700 ease-out"
                   style={{ width: `${carbsPercentage}%` }}
                 />
               </div>
 
-              <span className="text-[9.5px] font-bold text-[#1B3E09] mt-1.5 leading-none block">
-                {currentCarbsGoal - selectedDay.carbs}g left
+              <span className="text-[10px] font-bold text-[#1B3E09]/80 mt-1.5 leading-none block">
+                {selectedDay.carbs >= currentCarbsGoal ? (
+                  <span className="text-emerald-700 font-extrabold">Goal met ✓</span>
+                ) : (
+                  `${Math.max(0, currentCarbsGoal - selectedDay.carbs)}g left`
+                )}
               </span>
             </div>
 
             {/* 3. Fats */}
-            <div className="bg-white rounded-xl p-2.5 sm:p-3 border border-[#1B3E09]/[0.08] flex flex-col justify-between shadow-2xs hover:shadow-xs transition-shadow">
+            <div className="bg-[#F9FBF9] rounded-2xl p-3 sm:p-3.5 border border-[#1B3E09]/[0.08] flex flex-col justify-between shadow-2xs hover:shadow-xs transition-shadow">
               <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-black uppercase tracking-wider text-[#1B3E09]">
+                <span className="text-[11px] font-black uppercase tracking-wider text-[#1B3E09]">
                   Fats
                 </span>
-                <TrendingUp className="w-3 h-3 text-[#1B3E09]/60" />
+                <TrendingUp className="w-3.5 h-3.5 text-[#1B3E09]/60" />
               </div>
 
-              <div className="text-base sm:text-lg font-black font-mono text-[#1B3E09] leading-tight">
+              <div className="text-lg sm:text-xl font-black font-mono text-[#1B3E09] leading-tight">
                 {selectedDay.fats}g
               </div>
 
-              <div className="text-[10px] font-semibold text-[#1B3E09]/70 leading-none mt-0.5">
+              <div className="text-[11px] font-semibold text-[#1B3E09]/60 leading-none mt-0.5">
                 Goal: {currentFatsGoal}g
               </div>
 
-              <div className="w-full bg-[#F9FBF9] h-1.5 rounded-full mt-2 overflow-hidden border border-[#1B3E09]/[0.06]">
+              <div className="w-full bg-white h-1.5 rounded-full mt-2.5 overflow-hidden border border-[#1B3E09]/[0.06]">
                 <div
                   className="bg-[#1B3E09] h-full rounded-full transition-all duration-700 ease-out"
                   style={{ width: `${fatsPercentage}%` }}
                 />
               </div>
 
-              <span className="text-[9.5px] font-bold text-[#1B3E09] mt-1.5 leading-none block">
-                {currentFatsGoal - selectedDay.fats}g left
+              <span className="text-[10px] font-bold text-[#1B3E09]/80 mt-1.5 leading-none block">
+                {selectedDay.fats >= currentFatsGoal ? (
+                  <span className="text-emerald-700 font-extrabold">Goal met ✓</span>
+                ) : (
+                  `${Math.max(0, currentFatsGoal - selectedDay.fats)}g left`
+                )}
               </span>
             </div>
           </div>
         </section>
 
         {/* ========================================================= */}
-        {/* 4. DAILY HYDRATION TRACKER (COMFORT & WELLNESS FEATURE)    */}
+        {/* 4. DAILY HYDRATION TRACKER                                 */}
         {/* ========================================================= */}
-        <section className="bg-white border border-[#1B3E09]/[0.08] rounded-2xl p-3.5 sm:p-4 shadow-2xs flex items-center justify-between gap-3">
+        <section className="bg-white border border-[#1B3E09]/[0.08] rounded-2xl p-3.5 sm:p-4 shadow-xs flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-700 border border-sky-200/50 flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-700 border border-sky-200/50 flex items-center justify-center shrink-0">
               <Droplets className="w-4 h-4 fill-sky-500/20" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-black text-[#1B3E09] tracking-tight">
-                  Daily Hydration
+                <span className="text-xs sm:text-sm font-black text-[#1B3E09] tracking-tight">
+                  Hydration
                 </span>
-                <span className="text-[11px] font-mono font-bold text-[#1B3E09]/70">
+                <span className="text-xs font-mono font-bold text-[#1B3E09]/70">
                   {waterGlasses} / 8 cups ({Math.round(waterGlasses * 250)} ml)
                 </span>
               </div>
               {/* Droplets interactive progress bar */}
-              <div className="flex items-center gap-1 mt-1">
+              <div className="flex items-center gap-1.5 mt-1.5">
                 {[1, 2, 3, 4, 5, 6, 7, 8].map((cup) => (
                   <button
                     key={cup}
                     type="button"
                     onClick={() => {
                       setWaterGlasses(cup);
-                      triggerToast(`Hydration set to ${cup} glasses (${cup * 250} ml)`);
+                      triggerToast(`Hydration: ${cup} glasses (${cup * 250} ml)`);
                     }}
-                    className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
-                      cup <= waterGlasses ? 'w-4 bg-sky-500 shadow-2xs' : 'w-2.5 bg-sky-100 hover:bg-sky-200'
+                    className={`h-2.5 rounded-full transition-all duration-300 cursor-pointer ${
+                      cup <= waterGlasses ? 'w-4 bg-sky-500 shadow-2xs' : 'w-2 bg-sky-100 hover:bg-sky-200'
                     }`}
                     title={`Set to ${cup} glasses`}
                     aria-label={`Set to ${cup} glasses`}
@@ -729,62 +743,61 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout, onBackToLanding,
             </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => {
                 if (waterGlasses > 0) {
                   setWaterGlasses((w) => w - 1);
-                  triggerToast('Decreased water log -1 glass');
+                  triggerToast('Hydration: -1 glass');
                 }
               }}
               disabled={waterGlasses <= 0}
-              className="w-7 h-7 rounded-lg border border-[#1B3E09]/[0.08] text-[#1B3E09] hover:bg-[#EBF3EC] disabled:opacity-40 flex items-center justify-center cursor-pointer active:scale-95 transition-all"
+              className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl border border-[#1B3E09]/[0.1] text-[#1B3E09] hover:bg-[#EBF3EC] disabled:opacity-30 flex items-center justify-center cursor-pointer active:scale-95 transition-all"
               title="Remove 1 glass"
+              aria-label="Remove 1 glass"
             >
-              <Minus className="w-3 h-3" />
+              <Minus className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={() => {
                 if (waterGlasses < 12) {
                   setWaterGlasses((w) => w + 1);
-                  triggerToast('+1 glass of water logged (+250 ml) 💧');
+                  triggerToast('+1 glass of water logged 💧');
                 }
               }}
-              className="w-7 h-7 rounded-lg bg-[#1B3E09] text-white hover:bg-[#2A5C14] flex items-center justify-center cursor-pointer active:scale-95 transition-all shadow-xs"
+              className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl bg-[#1B3E09] text-white hover:bg-[#2A5C14] flex items-center justify-center cursor-pointer active:scale-95 transition-all shadow-xs"
               title="Add 1 glass"
+              aria-label="Add 1 glass"
             >
-              <Plus className="w-3 h-3" />
+              <Plus className="w-4 h-4" />
             </button>
           </div>
         </section>
 
         {/* ========================================================= */}
-        {/* 5. DAY-SPECIFIC RECORDED MEALS MEMORY LOG                  */}
+        {/* 5. LOGGED MEALS                                           */}
         {/* ========================================================= */}
-        <section className="bg-white border border-[#1B3E09]/[0.08] rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between pb-2.5 border-b border-[#1B3E09]/[0.06] gap-2 flex-wrap">
+        <section className="bg-white border border-[#1B3E09]/[0.08] rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+          <div className="flex items-center justify-between pb-3 border-b border-[#1B3E09]/[0.06] gap-2 flex-wrap">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-black uppercase tracking-wider text-[#1B3E09]">
+              <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-[#1B3E09]">
                 Logged Meals ({filteredMeals.length})
-              </span>
-              <span className="text-[11px] text-[#1B3E09]/60 font-medium hidden sm:inline">
-                for {selectedDay.formattedDate}
               </span>
             </div>
 
             <div className="flex items-center gap-2">
-              {/* Filter Pills for Comfort */}
-              <div className="flex items-center gap-1 bg-[#F9FBF9] p-0.5 rounded-lg border border-[#1B3E09]/[0.08] text-[10px] font-bold">
+              {/* Filter Pills */}
+              <div className="flex items-center gap-1 bg-[#F4F7F4] p-1 rounded-xl border border-[#1B3E09]/[0.06] text-xs font-bold">
                 {(['all', 'Photo', 'Voice', 'Text'] as const).map((source) => (
                   <button
                     key={source}
                     type="button"
                     onClick={() => setActiveSourceFilter(source)}
-                    className={`px-2 py-0.5 rounded-md transition-all cursor-pointer ${
+                    className={`min-h-[32px] px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
                       activeSourceFilter === source
-                        ? 'bg-[#1B3E09] text-[#EBF3EC]'
+                        ? 'bg-[#1B3E09] text-white shadow-2xs font-extrabold'
                         : 'text-[#1B3E09]/60 hover:text-[#1B3E09]'
                     }`}
                   >
@@ -793,13 +806,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout, onBackToLanding,
                 ))}
               </div>
 
-              {/* Quick Log Button (Motion/Experience Feature) */}
+              {/* Quick Log Button */}
               <button
                 type="button"
                 onClick={() => setLogModalOpen(true)}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1B3E09] bg-[#EBF3EC] hover:bg-[#1B3E09] hover:text-[#EBF3EC] px-2.5 py-1 rounded-lg border border-[#1B3E09]/[0.08] transition-all cursor-pointer active:scale-95 shadow-2xs"
+                className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-bold text-[#1B3E09] bg-[#EBF3EC] hover:bg-[#1B3E09] hover:text-[#EBF3EC] px-3.5 py-1.5 rounded-xl border border-[#1B3E09]/[0.08] transition-all cursor-pointer active:scale-95 shadow-2xs"
               >
-                <Plus className="w-3 h-3" />
+                <Plus className="w-3.5 h-3.5" />
                 <span>Quick Log</span>
               </button>
             </div>
@@ -846,11 +859,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout, onBackToLanding,
         </section>
 
         {/* Quick Log Action Bar */}
-        <div className="bg-[#EBF3EC]/60 border border-[#1B3E09]/[0.08] rounded-2xl p-3 sm:p-4 flex items-center justify-between gap-3 text-xs">
+        <div className="bg-white border border-[#1B3E09]/[0.08] rounded-2xl p-3 sm:p-4 flex items-center justify-between gap-3 text-xs shadow-xs">
           <div className="flex items-center gap-2 text-[#1B3E09]">
             <CheckCircle2 className="w-4 h-4 text-[#1B3E09] shrink-0" />
             <span className="font-bold">
-              Send a photo, voice, or text to Fitbymacro on WhatsApp to log food.
+              Send photo, audio, or text to Fitbymacro on WhatsApp to log food.
             </span>
           </div>
 
@@ -858,7 +871,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout, onBackToLanding,
             href="https://wa.me/your_whatsapp_bot_number"
             target="_blank"
             rel="noopener noreferrer"
-            className="bg-[#1B3E09] hover:bg-[#2A5C14] text-[#EBF3EC] hover:text-white px-3.5 py-2 rounded-xl font-black shrink-0 transition-all shadow-xs flex items-center gap-1.5 cursor-pointer active:scale-95"
+            className="bg-[#1B3E09] hover:bg-[#2A5C14] text-[#EBF3EC] hover:text-white px-3.5 py-2 rounded-xl font-bold shrink-0 transition-all shadow-xs flex items-center gap-1.5 cursor-pointer active:scale-95 min-h-[40px]"
           >
             <MessageSquare className="w-3.5 h-3.5" />
             <span>Open WhatsApp</span>
@@ -880,7 +893,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout, onBackToLanding,
       )}
 
       {/* ========================================================= */}
-      {/* 6. QUICK LOG MODAL SHEET (COMFORT & MOVEMENT)              */}
+      {/* 6. QUICK LOG MODAL                                        */}
       {/* ========================================================= */}
       {logModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-slide-up-smooth">
@@ -889,13 +902,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout, onBackToLanding,
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#1B3E09]" />
                 <h3 className="font-black text-sm text-[#1B3E09]">
-                  Log Meal to Live WhatsApp Sync
+                  Log Meal
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setLogModalOpen(false)}
-                className="p-1 rounded-lg text-[#1B3E09]/60 hover:text-[#1B3E09] hover:bg-[#1B3E09]/5 cursor-pointer"
+                className="w-8 h-8 rounded-lg text-[#1B3E09]/60 hover:text-[#1B3E09] hover:bg-[#1B3E09]/5 flex items-center justify-center cursor-pointer"
+                aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -926,7 +940,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout, onBackToLanding,
             {/* Custom Input Form */}
             <form onSubmit={handleCustomMealSubmit} className="pt-2 border-t border-[#1B3E09]/[0.06] space-y-3">
               <span className="text-[11px] font-bold text-[#1B3E09]/70 uppercase tracking-wider block">
-                Or Custom Food Entry
+                Custom Entry
               </span>
               <input
                 type="text"
@@ -961,9 +975,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout, onBackToLanding,
               </div>
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-xl font-bold text-xs bg-[#1B3E09] hover:bg-[#2A5C14] text-[#EBF3EC] transition-all cursor-pointer shadow-xs active:scale-95"
+                className="w-full py-2.5 rounded-xl font-bold text-xs bg-[#1B3E09] hover:bg-[#2A5C14] text-[#EBF3EC] transition-all cursor-pointer shadow-xs active:scale-95 min-h-[44px]"
               >
-                Add to Today's Memory
+                Log Meal
               </button>
             </form>
           </div>

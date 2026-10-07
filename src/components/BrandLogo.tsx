@@ -40,3 +40,5 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
     </div>
   );
 };
+
+export default BrandLogo;

@@ -1,29 +1,49 @@
 import { Sex, ActivityLevel } from '../types';
 
 export const ACTIVITY_MULTIPLIERS: Record<ActivityLevel, { factor: number; label: string; description: string }> = {
+  low: {
+    factor: 1.2,
+    label: 'Low',
+    description: 'Sedentary, desk job, minimal daily movement',
+  },
+  light: {
+    factor: 1.375,
+    label: 'Light',
+    description: 'Light exercise 1-2 days/week, 5,000-7,000 steps',
+  },
+  moderate: {
+    factor: 1.55,
+    label: 'Moderate',
+    description: 'Moderate training 3-4 days/week or active on feet',
+  },
+  high: {
+    factor: 1.725,
+    label: 'High',
+    description: 'Intense training 5-6 days/week or physical labor',
+  },
+  very_high: {
+    factor: 1.9,
+    label: 'Very High',
+    description: 'Athlete, daily heavy training or heavy physical work',
+  },
   sedentary: {
     factor: 1.2,
-    label: 'Sedentary',
+    label: 'Low',
     description: 'Little or no exercise, desk job',
   },
   lightly_active: {
     factor: 1.375,
-    label: 'Lightly active',
+    label: 'Light',
     description: 'Light exercise 1-3 days/week, daily walks',
   },
   active: {
     factor: 1.55,
-    label: 'Active',
-    description: 'Moderate exercise 3-5 days/week, gym or running',
-  },
-  moderate: {
-    factor: 1.55,
-    label: 'Active',
+    label: 'Moderate',
     description: 'Moderate exercise 3-5 days/week, gym or running',
   },
   very_active: {
     factor: 1.725,
-    label: 'Very active',
+    label: 'High',
     description: 'Hard exercise 6-7 days/week, physical job or intense training',
   },
 };

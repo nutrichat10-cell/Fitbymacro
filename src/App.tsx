@@ -253,23 +253,13 @@ export function App() {
     }
   };
 
-  // 1. If currently in Dashboard view:
-  if (currentView === 'dashboard') {
+  // 1. Personal Dashboard view (handles Login screen, OTP screen, and Authenticated dashboard)
+  if (currentView === 'dashboard' || currentView === 'login') {
     return (
-      <Dashboard
-        token={dashboardToken || undefined}
-        onLogout={handleLogout}
+      <PersonalDashboard
+        initialToken={dashboardToken || undefined}
         onBackToLanding={handleBackToLanding}
-      />
-    );
-  }
-
-  // 2. If currently in Login / Access Your Dashboard view:
-  if (currentView === 'login') {
-    return (
-      <LoginOTP
-        onLoginSuccess={handleLoginSuccess}
-        onGoBack={handleGoBackToLanding}
+        initialView={currentView === 'login' ? 'login' : undefined}
       />
     );
   }

@@ -1,6 +1,24 @@
-export type FitnessGoal = 'lose_weight' | 'build_muscle' | 'maintain' | 'organization';
+export type ServicePlatform = 'whatsapp' | 'telegram';
 
-export type ActivityLevel = 'sedentary' | 'lightly_active' | 'active' | 'moderate' | 'very_active';
+export type FitnessGoal =
+  | 'weight_loss'
+  | 'muscle_gain'
+  | 'maintenance'
+  | 'lose_weight'
+  | 'build_muscle'
+  | 'maintain'
+  | 'organization';
+
+export type ActivityLevel =
+  | 'low'
+  | 'light'
+  | 'moderate'
+  | 'high'
+  | 'very_high'
+  | 'sedentary'
+  | 'lightly_active'
+  | 'active'
+  | 'very_active';
 
 export type WeightLossPace = 'slow_healthy' | 'moderate' | 'fast' | 'maintain';
 
@@ -9,12 +27,15 @@ export type Sex = 'male' | 'female' | 'other';
 export interface OnboardingData {
   goal: FitnessGoal | null;
   activityLevel: ActivityLevel | null;
+  servicePlatform?: ServicePlatform;
   weightLossPace?: WeightLossPace;
   sex?: Sex;
   age?: number;
   heightCm?: number;
   weightKg?: number;
   goalWeightKg?: number;
+  targetWeightKg?: number;
+  progressRateKgPerWeek?: number;
   weeklyPoundsChange?: number; // e.g. -1, -0.5, 0, 0.5, 1 lb/week
   bmr?: number;
   bmi?: number;
@@ -22,7 +43,7 @@ export interface OnboardingData {
   name: string;
   phoneCountryCode: string;
   phoneNumber: string;
-  email: string;
+  email?: string;
   targetDailyCalories?: number;
   targetProteinGrams?: number;
 }

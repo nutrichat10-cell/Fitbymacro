@@ -1,797 +1,1238 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useId } from 'react';
 import {
   ArrowLeft,
-  Flame,
-  Utensils,
-  Zap,
-  Activity,
+  ArrowRight,
   CheckCircle2,
-  Copy,
-  ExternalLink,
-  RefreshCw,
-  Plus,
-  Camera,
-  Mic,
-  MessageSquare,
-  Sparkles,
+  Phone,
   ShieldCheck,
+  RefreshCw,
   AlertCircle,
+  LogOut,
+  Utensils,
+  Plus,
+  Flame,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Camera,
+  MessageSquare,
+  Mic,
   Clock,
-  Calendar,
-  ChevronRight,
-  TrendingUp,
+  Sparkles,
+  Lock,
 } from 'lucide-react';
-import { BrandLogo } from './BrandLogo';
-import { UserDashboardData, MealItem } from '../types';
+import BrandLogo from './BrandLogo';
 
-interface PersonalDashboardProps {
-  token: string;
-  onBackToLanding: () => void;
-  onOpenFunnel: () => void;
-  onChangeToken?: (newToken: string) => void;
+// =========================================================================
+// DATA CONTRACTS (Supplied by the Backend)
+// =========================================================================
+
+export interface MealItem {
+  id: string;
+  name: string;
+  time: string;
+  mealType: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  loggedVia: 'whatsapp_photo' | 'whatsapp_text' | 'whatsapp_voice';
+  description?: string;
+  photoUrl?: string;
 }
 
-export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
-  token,
-  onBackToLanding,
-  onOpenFunnel,
-  onChangeToken,
+export interface DayHistoryItem {
+  date: string;
+  dayLabel: string;
+  calories: {
+    consumed: number;
+    target: number;
+    remaining: number;
+  };
+  macros: {
+    protein: { consumed: number; target: number; unit: string };
+    carbs: { consumed: number; target: number; unit: string };
+    fat: { consumed: number; target: number; unit: string };
+  };
+  mealsCount: number;
+  status: 'on_track' | 'under' | 'over';
+}
+
+export interface UserDashboardData {
+  user: {
+    id: string;
+    firstName: string;
+    lastName?: string;
+    name: string;
+    phoneNumber: string;
+    goalPace?: string;
+    joinedDate?: string;
+    token: string;
+  };
+  nutritionTargets: {
+    calories: number;
+    protein: number;
+    carbs: number;
+    fat: number;
+  };
+  summary: {
+    dailyGoal: number;
+    consumed: number;
+    remaining: number;
+    burned?: number;
+  };
+  macros: {
+    protein: { consumed: number; target: number; unit: string };
+    carbs: { consumed: number; target: number; unit: string };
+    fat: { consumed: number; target: number; unit: string };
+  };
+  today: {
+    date: string;
+    consumed: { calories: number; protein: number; carbs: number; fat: number };
+    remaining: { calories: number; protein: number; carbs: number; fat: number };
+    percentage: number;
+    meals: MealItem[];
+  };
+  meals: MealItem[];
+  history: DayHistoryItem[];
+  lastSyncedAt?: string;
+}
+
+interface PersonalDashboardProps {
+  initialToken?: string;
+  initialPhone?: string;
+  onBackToLanding: () => void;
+  initialView?: 'login' | 'dashboard';
+}
+
+const COUNTRY_CODES = [
+  { code: '+1', country: 'US/CA', flag: '🇺🇸' },
+  { code: '+972', country: 'IL', flag: '🇮🇱' },
+  { code: '+44', country: 'UK', flag: '🇬🇧' },
+  { code: '+49', country: 'DE', flag: '🇩🇪' },
+  { code: '+33', country: 'FR', flag: '🇫🇷' },
+  { code: '+61', country: 'AU', flag: '🇦🇺' },
+];
+
+// =========================================================================
+// CIRCULAR PROGRESS RING COMPONENT
+// =========================================================================
+
+interface CircularProgressRingProps {
+  value: number;
+  target: number;
+  size?: number;
+  strokeWidth?: number;
+  strokeColor?: string;
+  trackColor?: string;
+  children?: React.ReactNode;
+}
+
+const CircularProgressRing: React.FC<CircularProgressRingProps> = ({
+  value,
+  target,
+  size = 120,
+  strokeWidth = 10,
+  strokeColor = '#1B3E09',
+  trackColor = '#E7EFE8',
+  children,
 }) => {
-  const [data, setData] = useState<UserDashboardData | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
-  const [copiedLink, setCopiedLink] = useState<boolean>(false);
-  const [activeMealFilter, setActiveMealFilter] = useState<'all' | 'breakfast' | 'lunch' | 'dinner' | 'snack'>('all');
-  const [showSimulateModal, setShowSimulateModal] = useState<boolean>(false);
-  const [customTokenInput, setCustomTokenInput] = useState<string>('');
-  const [simulating, setSimulating] = useState<boolean>(false);
+  const gradientId = useId();
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const percentage = target > 0 ? Math.min(100, Math.max(0, (value / target) * 100)) : 0;
+  const strokeDashoffset = circumference - (percentage / 100) * circumference;
 
-  // New simulated meal form
-  const [simMealName, setSimMealName] = useState<string>('Whey Protein Shake & Banana');
-  const [simMealType, setSimMealType] = useState<'breakfast' | 'lunch' | 'dinner' | 'snack'>('snack');
-  const [simCalories, setSimCalories] = useState<number>(280);
-  const [simProtein, setSimProtein] = useState<number>(30);
-  const [simCarbs, setSimCarbs] = useState<number>(32);
-  const [simFat, setSimFat] = useState<number>(3);
-  const [simLoggedVia, setSimLoggedVia] = useState<'whatsapp_photo' | 'whatsapp_text' | 'whatsapp_voice'>('whatsapp_photo');
+  return (
+    <div className="relative inline-flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="transform -rotate-90">
+        <defs>
+          <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={strokeColor} />
+            <stop offset="100%" stopColor={strokeColor} stopOpacity="0.8" />
+          </linearGradient>
+        </defs>
+        {/* Track */}
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={trackColor}
+          strokeWidth={strokeWidth}
+        />
+        {/* Progress */}
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={`url(#${gradientId})`}
+          strokeWidth={strokeWidth}
+          strokeDasharray={circumference}
+          strokeDashoffset={strokeDashoffset}
+          strokeLinecap="round"
+          className="transition-all duration-700 ease-out"
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-2">
+        {children}
+      </div>
+    </div>
+  );
+};
 
-  // Fetch verified user dashboard from the backend
-  const fetchDashboardData = async (currentToken: string) => {
-    setLoading(true);
-    setError(null);
+// =========================================================================
+// MAIN PERSONAL DASHBOARD COMPONENT
+// =========================================================================
+
+export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
+  initialToken,
+  initialPhone,
+  onBackToLanding,
+  initialView,
+}) => {
+  // Authentication states: 'login' | 'otp' | 'authenticated'
+  const [authState, setAuthState] = useState<'login' | 'otp' | 'authenticated'>(() => {
+    if (initialToken) return 'authenticated';
+    if (typeof window !== 'undefined') {
+      const storedToken = localStorage.getItem('fitbymacro_auth_token');
+      if (storedToken && initialView !== 'login') return 'authenticated';
+    }
+    return 'login';
+  });
+
+  const [activeToken, setActiveToken] = useState<string>(() => {
+    if (initialToken) return initialToken;
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('fitbymacro_auth_token') || 'demo_user';
+    }
+    return 'demo_user';
+  });
+
+  // Login form state
+  const [phoneCountryCode, setPhoneCountryCode] = useState<string>('+1');
+  const [phoneNumberInput, setPhoneNumberInput] = useState<string>(initialPhone || '');
+  const [otpCodeInput, setOtpCodeInput] = useState<string>('');
+  const [authLoading, setAuthLoading] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string>('');
+  const [otpDevHint, setOtpDevHint] = useState<string>('1234');
+
+  // Dashboard data & state
+  const [dashboardData, setDashboardData] = useState<UserDashboardData | null>(null);
+  const [dataLoading, setDataLoading] = useState<boolean>(true);
+  const [dataError, setDataError] = useState<string>('');
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+
+  // Quick WhatsApp Meal Log Simulation Modal
+  const [mealModalOpen, setMealModalOpen] = useState<boolean>(false);
+  const [mealName, setMealName] = useState<string>('');
+  const [mealCalories, setMealCalories] = useState<string>('');
+  const [mealProtein, setMealProtein] = useState<string>('');
+  const [mealCarbs, setMealCarbs] = useState<string>('');
+  const [mealFat, setMealFat] = useState<string>('');
+  const [mealType, setMealType] = useState<'breakfast' | 'lunch' | 'dinner' | 'snack'>('lunch');
+  const [mealLoggedVia, setMealLoggedVia] = useState<'whatsapp_photo' | 'whatsapp_text' | 'whatsapp_voice'>('whatsapp_photo');
+  const [isLoggingMeal, setIsLoggingMeal] = useState<boolean>(false);
+
+  // Expanded history day details
+  const [expandedDayIndex, setExpandedDayIndex] = useState<number | null>(null);
+
+  // OTP inputs ref for autofocus
+  const otpInputRef = useRef<HTMLInputElement>(null);
+
+  // -----------------------------------------------------------------------
+  // 1. FETCH AUTHENTICATED USER DATA FROM BACKEND
+  // -----------------------------------------------------------------------
+  const fetchDashboardData = async (tokenToUse: string, silent = false) => {
+    if (!silent) setDataLoading(true);
+    setDataError('');
 
     try {
-      const response = await fetch(`/api/dashboard?token=${encodeURIComponent(currentToken)}`);
-      const json = await response.json();
+      const response = await fetch(`/api/dashboard?token=${encodeURIComponent(tokenToUse)}`);
+      const result = await response.json();
 
-      if (!response.ok || !json.success) {
-        throw new Error(json.error || 'Failed to verify token with backend server.');
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || 'Failed to retrieve your dashboard data');
       }
 
-      setData(json.data);
+      setDashboardData(result.data);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('fitbymacro_auth_token', tokenToUse);
+      }
     } catch (err: any) {
-      setError(err.message || 'Unable to connect to your personal dashboard.');
-      setData(null);
+      console.error('[Dashboard Error]', err);
+      setDataError(err.message || 'Unable to connect to the nutrition backend');
     } finally {
-      setLoading(false);
+      setDataLoading(false);
+      setIsRefreshing(false);
     }
   };
 
   useEffect(() => {
-    if (token) {
-      fetchDashboardData(token);
-    } else {
-      setLoading(false);
-      setError('Missing access token. Please open your dashboard with your private WhatsApp link.');
+    if (authState === 'authenticated' && activeToken) {
+      fetchDashboardData(activeToken);
     }
-  }, [token]);
+  }, [authState, activeToken]);
 
-  const handleCopyLink = () => {
-    const fullUrl = `${window.location.origin}${window.location.pathname}?token=${encodeURIComponent(token)}`;
-    navigator.clipboard.writeText(fullUrl);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2500);
-  };
-
-  const handleSimulateMeal = async (e: React.FormEvent) => {
+  // -----------------------------------------------------------------------
+  // 2. REQUEST OTP (LOGIN SCREEN)
+  // -----------------------------------------------------------------------
+  const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSimulating(true);
+    const cleanNumber = phoneNumberInput.replace(/\D/g, '');
+    if (!cleanNumber || cleanNumber.length < 5) {
+      setAuthError('Please enter a valid phone number');
+      return;
+    }
+
+    setAuthLoading(true);
+    setAuthError('');
+
+    const fullPhone = `${phoneCountryCode}${cleanNumber}`;
 
     try {
-      const response = await fetch(`/api/dashboard/meal?token=${encodeURIComponent(token)}`, {
+      const res = await fetch('/api/auth/request-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: fullPhone, phoneNumber: fullPhone }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to send one-time code');
+      }
+
+      setOtpDevHint(data.devCode || data.otpCode || '1234');
+      setAuthState('otp');
+      setTimeout(() => {
+        otpInputRef.current?.focus();
+      }, 100);
+    } catch (err: any) {
+      setAuthError(err.message || 'Error generating verification code');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  // -----------------------------------------------------------------------
+  // 3. VERIFY OTP CODE (OTP SCREEN)
+  // -----------------------------------------------------------------------
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanNumber = phoneNumberInput.replace(/\D/g, '');
+    const fullPhone = `${phoneCountryCode}${cleanNumber}`;
+    const code = otpCodeInput.trim();
+
+    if (!code || code.length !== 4) {
+      setAuthError('Please enter the 4-digit verification code');
+      return;
+    }
+
+    setAuthLoading(true);
+    setAuthError('');
+
+    try {
+      const res = await fetch('/api/auth/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: simMealName,
-          mealType: simMealType,
-          calories: simCalories,
-          protein: simProtein,
-          carbs: simCarbs,
-          fat: simFat,
-          loggedVia: simLoggedVia,
-          description: `Simulated live WhatsApp log: "${simMealName}" via ${simLoggedVia.replace('_', ' ')}.`,
+          phone: fullPhone,
+          phoneNumber: fullPhone,
+          code,
+          otpCode: code,
         }),
       });
+      const data = await res.json();
 
-      const resJson = await response.json();
-      if (resJson.success && resJson.data) {
-        setData(resJson.data);
-        setShowSimulateModal(false);
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Invalid verification code');
       }
-    } catch (err) {
-      console.error('Error simulating meal log:', err);
+
+      const receivedToken = data.token || 'demo_user';
+      setActiveToken(receivedToken);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('fitbymacro_auth_token', receivedToken);
+      }
+      setAuthState('authenticated');
+    } catch (err: any) {
+      setAuthError(err.message || 'Verification failed. Please check code or use 1234.');
     } finally {
-      setSimulating(false);
+      setAuthLoading(false);
     }
   };
 
-  // If loading
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-[#08090A] text-white flex flex-col items-center justify-center p-4">
-        <div className="flex flex-col items-center gap-4 text-center max-w-sm">
-          <div className="relative">
-            <BrandLogo size="lg" />
-            <div className="absolute inset-0 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
-          </div>
-          <div>
-            <h2 className="text-xl font-bold tracking-tight">Verifying Private Dashboard Token...</h2>
-            <p className="text-xs text-stone-400 mt-1">
-              Communicating with backend server to securely retrieve your WhatsApp nutrition profile.
-            </p>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  // -----------------------------------------------------------------------
+  // 4. LOGOUT ACTION
+  // -----------------------------------------------------------------------
+  const handleLogout = () => {
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('fitbymacro_auth_token');
+    }
+    setActiveToken('');
+    setDashboardData(null);
+    setPhoneNumberInput('');
+    setOtpCodeInput('');
+    setAuthState('login');
+  };
 
-  // If token is invalid or missing
-  if (error || !data) {
+  // Quick test account autofill helper
+  const handleQuickLogin = (phone: string, token: string) => {
+    setPhoneNumberInput(phone.replace(/^\+1/, ''));
+    setActiveToken(token);
+    setAuthState('authenticated');
+  };
+
+  // -----------------------------------------------------------------------
+  // 5. SIMULATE WHATSAPP MEAL LOG (Adds meal to backend & updates rings)
+  // -----------------------------------------------------------------------
+  const handleSimulateLogMeal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mealName.trim() || !mealCalories) return;
+
+    setIsLoggingMeal(true);
+    try {
+      const res = await fetch(`/api/dashboard/meal?token=${encodeURIComponent(activeToken)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token: activeToken,
+          name: mealName.trim(),
+          mealType,
+          calories: Number(mealCalories) || 0,
+          protein: Number(mealProtein) || 0,
+          carbs: Number(mealCarbs) || 0,
+          fat: Number(mealFat) || 0,
+          loggedVia: mealLoggedVia,
+          description: `Logged via WhatsApp ${mealLoggedVia === 'whatsapp_photo' ? 'Photo' : mealLoggedVia === 'whatsapp_voice' ? 'Voice Note' : 'Text'}.`,
+        }),
+      });
+      const result = await res.json();
+      if (result.success && result.data) {
+        setDashboardData(result.data);
+        setMealModalOpen(false);
+        setMealName('');
+        setMealCalories('');
+        setMealProtein('');
+        setMealCarbs('');
+        setMealFat('');
+      }
+    } catch (err) {
+      console.error('[Meal Log Error]', err);
+    } finally {
+      setIsLoggingMeal(false);
+    }
+  };
+
+  // =======================================================================
+  // VIEW A: LOGIN SCREEN (User enters phone number)
+  // =======================================================================
+  if (authState === 'login') {
     return (
-      <div className="min-h-screen bg-[#08090A] text-white flex flex-col justify-between p-4 sm:p-8">
-        <header className="max-w-4xl mx-auto w-full flex items-center justify-between py-4 border-b border-white/10">
+      <div className="min-h-screen bg-[#F9FBF9] text-[#1B3E09] flex flex-col justify-between p-4 sm:p-6 selection:bg-[#1B3E09] selection:text-[#EBF3EC]">
+        {/* Top Header */}
+        <header className="max-w-md w-full mx-auto flex items-center justify-between pt-2 pb-6">
           <button
+            type="button"
             onClick={onBackToLanding}
-            className="flex items-center gap-2 text-xs font-semibold text-stone-300 hover:text-emerald-400 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1B3E09]/70 hover:text-[#1B3E09] transition-colors cursor-pointer min-h-[44px] min-w-[44px]"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Return to Public Landing Page</span>
+            <span>Back to site</span>
           </button>
-          <BrandLogo size="sm" />
+          <div className="flex items-center gap-2">
+            <BrandLogo size="xs" />
+            <span className="text-sm font-black text-[#1B3E09] tracking-tight">Fitbymacro</span>
+          </div>
         </header>
 
-        <main className="max-w-md mx-auto w-full my-12 bg-[#10131A] rounded-3xl p-6 sm:p-8 border border-white/15 shadow-2xl text-center">
-          <div className="w-16 h-16 rounded-2xl bg-rose-950/60 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto mb-4">
-            <AlertCircle className="w-8 h-8" />
-          </div>
-
-          <h2 className="text-2xl font-black text-white tracking-tight">Access Restricted</h2>
-          <p className="text-sm text-stone-300 mt-2 leading-relaxed">
-            {error || 'Invalid or missing dashboard access token.'}
-          </p>
-
-          <div className="mt-5 p-4 rounded-xl bg-stone-900/90 border border-white/10 text-left text-xs text-stone-300 space-y-2">
-            <div className="font-semibold text-stone-200 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              <span>How Private Dashboard Links Work:</span>
+        {/* Login Card */}
+        <div className="max-w-md w-full mx-auto bg-white border border-[#1B3E09]/10 rounded-3xl p-6 sm:p-8 shadow-[0_16px_40px_-15px_rgba(27,62,9,0.08)] my-auto space-y-6">
+          <div className="text-center space-y-1.5">
+            <div className="w-12 h-12 rounded-2xl bg-[#EBF3EC] text-[#1B3E09] flex items-center justify-center mx-auto mb-3 shadow-2xs">
+              <Phone className="w-6 h-6" />
             </div>
-            <p className="text-stone-400 text-[11px] leading-relaxed">
-              Every Fitbymacro subscriber receives a dedicated, secret dashboard link directly in their WhatsApp chat upon activating their trial.
+            <h1 className="text-2xl font-black text-[#1B3E09] tracking-tight">Personal Dashboard</h1>
+            <p className="text-xs sm:text-sm text-[#1B3E09]/70 leading-relaxed max-w-xs mx-auto">
+              Sign in with your phone to view your personalized daily calorie & macro targets.
             </p>
           </div>
 
-          {/* Quick options to test demo or enter token */}
-          <div className="space-y-3 mt-6">
-            <button
-              type="button"
-              onClick={() => {
-                if (onChangeToken) onChangeToken('demo_user');
-              }}
-              className="w-full py-3.5 px-4 rounded-xl font-bold text-sm bg-[#25D366] hover:bg-[#20bd5a] text-stone-950 flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 cursor-pointer transition-all active:scale-[0.98]"
-            >
-              <span>Access with Verified Demo Token (Alex Morgan)</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
+          {authError && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-center gap-2 animate-shake">
+              <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+              <span>{authError}</span>
+            </div>
+          )}
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (customTokenInput.trim() && onChangeToken) {
-                  onChangeToken(customTokenInput.trim());
-                }
-              }}
-              className="flex gap-2"
+          <form onSubmit={handleRequestOtp} className="space-y-4">
+            <div className="space-y-1.5">
+              <label htmlFor="phone-input" className="text-xs font-bold uppercase tracking-wider text-[#1B3E09]/80 block">
+                Phone Number
+              </label>
+              <div className="flex gap-2">
+                <select
+                  value={phoneCountryCode}
+                  onChange={(e) => setPhoneCountryCode(e.target.value)}
+                  className="py-3 px-3 rounded-xl border border-[#1B3E09]/15 bg-[#F9FBF9] text-xs font-bold text-[#1B3E09] shrink-0 focus:outline-hidden focus:border-[#1B3E09] cursor-pointer min-h-[44px]"
+                >
+                  {COUNTRY_CODES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.flag} {c.code} ({c.country})
+                    </option>
+                  ))}
+                </select>
+                <div className="relative flex-1">
+                  <input
+                    id="phone-input"
+                    type="tel"
+                    inputMode="tel"
+                    placeholder="(555) 000-0000"
+                    value={phoneNumberInput}
+                    onChange={(e) => setPhoneNumberInput(e.target.value)}
+                    className="w-full px-4 py-3 rounded-xl border border-[#1B3E09]/15 bg-white text-sm font-semibold text-[#1B3E09] focus:outline-hidden focus:border-[#1B3E09] min-h-[44px]"
+                    autoFocus
+                  />
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={authLoading}
+              className="w-full py-3.5 px-4 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-black text-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-98 shadow-md disabled:opacity-50 min-h-[44px]"
             >
-              <input
-                type="text"
-                placeholder="Enter personal token (e.g. demo_user)"
-                value={customTokenInput}
-                onChange={(e) => setCustomTokenInput(e.target.value)}
-                className="flex-1 px-3 py-2.5 rounded-xl border border-white/15 bg-stone-950 text-xs text-white placeholder-stone-500 focus:outline-hidden focus:ring-1 focus:ring-emerald-400"
-              />
+              {authLoading ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>Sending one-time code...</span>
+                </>
+              ) : (
+                <>
+                  <span>Send One-Time Code</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+          </form>
+
+          {/* Quick Demo Login Shortcuts */}
+          <div className="pt-2 border-t border-[#1B3E09]/[0.08] text-center space-y-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#1B3E09]/50 block">
+              Quick Preview Demo Profiles
+            </span>
+            <div className="flex flex-col gap-1.5">
               <button
-                type="submit"
-                className="px-4 py-2.5 rounded-xl text-xs font-bold bg-stone-800 hover:bg-stone-700 text-stone-200 border border-white/10 cursor-pointer transition-colors"
+                type="button"
+                onClick={() => handleQuickLogin('+1 (555) 234-5678', 'demo_user')}
+                className="w-full py-2 px-3 rounded-xl bg-[#F9FBF9] hover:bg-[#EBF3EC] border border-[#1B3E09]/10 text-xs font-bold text-[#1B3E09] text-left flex items-center justify-between cursor-pointer transition-colors"
               >
-                Verify
+                <span>Alex Morgan (Default Demo)</span>
+                <span className="text-[10px] text-[#1B3E09]/60 font-mono">2,050 kcal • Active</span>
               </button>
-            </form>
-
-            <button
-              type="button"
-              onClick={onBackToLanding}
-              className="w-full py-2.5 text-xs text-stone-400 hover:text-stone-200 transition-colors cursor-pointer"
-            >
-              Return to Public Landing Page
-            </button>
+              <button
+                type="button"
+                onClick={() => handleQuickLogin('+1 (986) 305-6931', 'tal_token')}
+                className="w-full py-2 px-3 rounded-xl bg-[#F9FBF9] hover:bg-[#EBF3EC] border border-[#1B3E09]/10 text-xs font-bold text-[#1B3E09] text-left flex items-center justify-between cursor-pointer transition-colors"
+              >
+                <span>Tal (טל) • WhatsApp Connected</span>
+                <span className="text-[10px] text-[#1B3E09]/60 font-mono">2,150 kcal • Verified</span>
+              </button>
+            </div>
           </div>
-        </main>
+        </div>
 
-        <footer className="text-center text-xs text-stone-400 py-4">
-          Fitbymacro AI WhatsApp Nutrition Assistant • Privacy-First Architecture
+        {/* Footer info */}
+        <footer className="text-center text-xs text-[#1B3E09]/50 py-3">
+          Protected by Fitbymacro Verification & Auth
         </footer>
       </div>
     );
   }
 
-  // Calculate percentage of goal consumed
-  const percentConsumed = Math.min(100, Math.round((data.summary.consumed / data.summary.dailyGoal) * 100));
-  const remainingCals = Math.max(0, data.summary.dailyGoal - data.summary.consumed);
-
-  // Filtered meals
-  const filteredMeals = data.meals.filter((meal) => {
-    if (activeMealFilter === 'all') return true;
-    return meal.mealType === activeMealFilter;
-  });
-
-  // Calculate macro percentages
-  const proteinPercent = Math.min(100, Math.round((data.macros.protein.consumed / data.macros.protein.target) * 100));
-  const carbsPercent = Math.min(100, Math.round((data.macros.carbs.consumed / data.macros.carbs.target) * 100));
-  const fatPercent = Math.min(100, Math.round((data.macros.fat.consumed / data.macros.fat.target) * 100));
-
-  // Progress ring circumference math (r=68, strokeWidth=12 -> circ = 2 * PI * 68 = 427.25)
-  const radius = 68;
-  const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (percentConsumed / 100) * circumference;
-
-  return (
-    <div className="min-h-screen bg-[#0D1210] text-[#F2F5F1] flex flex-col selection:bg-[#A8C9B0] selection:text-[#0D1210]">
-      {/* Top Banner indicating Private Verified Dashboard */}
-      <div className="bg-[#151D18] border-b border-[#A8C9B0]/25 px-4 py-2 text-center text-xs text-[#A8C9B0] flex items-center justify-center gap-2 flex-wrap">
-        <span className="flex h-2 w-2 relative">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#A8C9B0] opacity-75"></span>
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-[#A8C9B0]"></span>
-        </span>
-        <span className="font-semibold">Private Personal Dashboard:</span>
-        <span className="text-[#A6B0AA]">Verified via backend token ({token})</span>
-        <span className="hidden sm:inline text-[#A6B0AA]/50">•</span>
-        <span className="hidden sm:inline text-[#A6B0AA]">Live synchronized with your WhatsApp</span>
-      </div>
-
-      {/* Main Navbar for Dashboard */}
-      <header className="sticky top-0 z-30 bg-[#0D1210]/95 backdrop-blur-md border-b border-[#A8C9B0]/15 px-4 sm:px-8 py-3.5 flex items-center justify-between">
-        <div className="flex items-center gap-4">
+  // =======================================================================
+  // VIEW B: OTP SCREEN (User receives & enters code)
+  // =======================================================================
+  if (authState === 'otp') {
+    const fullPhone = `${phoneCountryCode} ${phoneNumberInput}`;
+    return (
+      <div className="min-h-screen bg-[#F9FBF9] text-[#1B3E09] flex flex-col justify-between p-4 sm:p-6 selection:bg-[#1B3E09] selection:text-[#EBF3EC]">
+        {/* Top Header */}
+        <header className="max-w-md w-full mx-auto flex items-center justify-between pt-2 pb-6">
           <button
-            onClick={onBackToLanding}
-            className="flex items-center gap-1.5 text-xs font-semibold text-[#A6B0AA] hover:text-[#F2F5F1] bg-[#151D18] hover:bg-[#1E2922] px-3 py-1.5 rounded-lg border border-[#A8C9B0]/20 transition-colors cursor-pointer"
+            type="button"
+            onClick={() => setAuthState('login')}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1B3E09]/70 hover:text-[#1B3E09] transition-colors cursor-pointer min-h-[44px] min-w-[44px]"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Landing Page</span>
+            <ArrowLeft className="w-4 h-4" />
+            <span>Change phone</span>
           </button>
-          <div className="flex items-center gap-2.5">
-            <BrandLogo size="sm" />
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-sm sm:text-base font-black text-[#F2F5F1] tracking-tight">{data.user.name}'s Dashboard</h1>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#25D366] bg-emerald-950/90 px-2 py-0.5 rounded border border-emerald-500/30">
-                  Active Member
-                </span>
-              </div>
-              <p className="text-[11px] text-stone-400 flex items-center gap-1.5">
-                <MessageSquare className="w-3 h-3 text-[#25D366]" />
-                <span>{data.user.phoneNumber}</span>
-                <span className="text-stone-600">•</span>
-                <span className="text-stone-400">{data.user.goalPace}</span>
-              </p>
+          <div className="flex items-center gap-2">
+            <BrandLogo size="xs" />
+            <span className="text-sm font-black text-[#1B3E09] tracking-tight">Fitbymacro</span>
+          </div>
+        </header>
+
+        {/* OTP Card */}
+        <div className="max-w-md w-full mx-auto bg-white border border-[#1B3E09]/10 rounded-3xl p-6 sm:p-8 shadow-[0_16px_40px_-15px_rgba(27,62,9,0.08)] my-auto space-y-6">
+          <div className="text-center space-y-1.5">
+            <div className="w-12 h-12 rounded-2xl bg-[#EBF3EC] text-[#1B3E09] flex items-center justify-center mx-auto mb-3 shadow-2xs">
+              <ShieldCheck className="w-6 h-6 text-emerald-800" />
             </div>
+            <h1 className="text-2xl font-black text-[#1B3E09] tracking-tight">Enter OTP Code</h1>
+            <p className="text-xs sm:text-sm text-[#1B3E09]/70 leading-relaxed max-w-xs mx-auto">
+              We sent a 4-digit verification code to <span className="font-bold text-[#1B3E09]">{fullPhone}</span>.
+            </p>
+          </div>
+
+          {authError && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+              <span>{authError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleVerifyOtp} className="space-y-4">
+            <div className="space-y-1.5">
+              <label htmlFor="otp-input" className="text-xs font-bold uppercase tracking-wider text-[#1B3E09]/80 block text-center">
+                4-Digit Verification Code
+              </label>
+              <div className="relative">
+                <input
+                  id="otp-input"
+                  ref={otpInputRef}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={4}
+                  placeholder="• • • •"
+                  value={otpCodeInput}
+                  onChange={(e) => {
+                    const val = e.target.value.replace(/\D/g, '').slice(0, 4);
+                    setOtpCodeInput(val);
+                  }}
+                  className="w-full text-center tracking-[0.6em] text-2xl font-black py-3.5 rounded-xl border border-[#1B3E09]/20 bg-[#F9FBF9] text-[#1B3E09] focus:outline-hidden focus:border-[#1B3E09] focus:bg-white min-h-[50px]"
+                  autoFocus
+                />
+              </div>
+
+              {/* Dev/Preview instant auto-fill button */}
+              <div className="flex items-center justify-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setOtpCodeInput(otpDevHint)}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg cursor-pointer transition-colors"
+                >
+                  <Check className="w-3 h-3" />
+                  <span>Auto-fill test code ({otpDevHint})</span>
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={authLoading || otpCodeInput.length !== 4}
+              className="w-full py-3.5 px-4 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-black text-sm flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-98 shadow-md disabled:opacity-40 min-h-[44px]"
+            >
+              {authLoading ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>Verifying code...</span>
+                </>
+              ) : (
+                <>
+                  <span>Verify & Access Dashboard</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+          </form>
+
+          <div className="text-center pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setOtpCodeInput('');
+                setAuthError('');
+                setAuthState('login');
+              }}
+              className="text-xs font-bold text-[#1B3E09]/70 hover:text-[#1B3E09] cursor-pointer"
+            >
+              Didn't receive a code? Click here to change phone number
+            </button>
           </div>
         </div>
 
-        {/* Right action controls */}
-        <div className="flex items-center gap-2 sm:gap-3">
-          <button
-            onClick={handleCopyLink}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 border border-white/15 text-xs font-semibold text-stone-200 transition-colors cursor-pointer"
-            title="Bookmark or copy your private dashboard link"
-          >
-            {copiedLink ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-stone-400" />}
-            <span>{copiedLink ? 'Copied Link!' : 'Bookmark Link'}</span>
-          </button>
+        <footer className="text-center text-xs text-[#1B3E09]/50 py-3">
+          Encrypted Authentication Session
+        </footer>
+      </div>
+    );
+  }
 
-          <button
-            onClick={() => setShowSimulateModal(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/40 text-xs font-bold text-emerald-300 transition-colors cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="hidden sm:inline">Simulate WhatsApp Log</span>
-            <span className="sm:hidden">+ Meal</span>
-          </button>
+  // =======================================================================
+  // VIEW C: AUTHENTICATED DASHBOARD
+  // =======================================================================
+
+  // 1. Loading State
+  if (dataLoading) {
+    return (
+      <div className="min-h-screen bg-[#F9FBF9] text-[#1B3E09] p-4 sm:p-6 lg:p-8">
+        <div className="max-w-5xl mx-auto space-y-6 animate-pulse">
+          <div className="h-14 bg-white rounded-2xl border border-[#1B3E09]/10" />
+          <div className="h-24 bg-white rounded-3xl border border-[#1B3E09]/10" />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="h-64 bg-white rounded-3xl border border-[#1B3E09]/10" />
+            <div className="h-64 bg-white rounded-3xl border border-[#1B3E09]/10" />
+          </div>
+          <div className="h-48 bg-white rounded-3xl border border-[#1B3E09]/10" />
+        </div>
+      </div>
+    );
+  }
+
+  // 2. Error State
+  if (dataError || !dashboardData) {
+    return (
+      <div className="min-h-screen bg-[#F9FBF9] text-[#1B3E09] flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white border border-red-200 rounded-3xl p-6 sm:p-8 text-center space-y-4 shadow-md">
+          <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-800 flex items-center justify-center mx-auto">
+            <AlertCircle className="w-6 h-6" />
+          </div>
+          <h2 className="text-xl font-black text-red-950">Unable to Load Dashboard</h2>
+          <p className="text-xs sm:text-sm text-[#1B3E09]/70">
+            {dataError || 'Your session expired or the server could not be reached.'}
+          </p>
+          <div className="flex gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => fetchDashboardData(activeToken)}
+              className="flex-1 py-3 px-4 rounded-xl bg-[#1B3E09] text-white font-bold text-xs cursor-pointer hover:bg-[#2A5C14] transition-all"
+            >
+              Try Again
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="py-3 px-4 rounded-xl bg-neutral-100 hover:bg-neutral-200 text-[#1B3E09] font-bold text-xs cursor-pointer transition-all"
+            >
+              Log in with Phone
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Backend calculations
+  const { user, nutritionTargets, summary, macros, meals, history } = dashboardData;
+  const caloriesConsumed = summary?.consumed ?? 0;
+  const caloriesTarget = nutritionTargets?.calories || summary?.dailyGoal || 2050;
+  const caloriesRemaining = Math.max(0, caloriesTarget - caloriesConsumed);
+  const caloriesPercent = Math.min(100, Math.round((caloriesConsumed / caloriesTarget) * 100));
+
+  const proteinConsumed = macros?.protein?.consumed ?? 0;
+  const proteinTarget = nutritionTargets?.protein || macros?.protein?.target || 160;
+  const proteinRemaining = Math.max(0, proteinTarget - proteinConsumed);
+
+  const carbsConsumed = macros?.carbs?.consumed ?? 0;
+  const carbsTarget = nutritionTargets?.carbs || macros?.carbs?.target || 210;
+  const carbsRemaining = Math.max(0, carbsTarget - carbsConsumed);
+
+  const fatConsumed = macros?.fat?.consumed ?? 0;
+  const fatTarget = nutritionTargets?.fat || macros?.fat?.target || 65;
+  const fatRemaining = Math.max(0, fatTarget - fatConsumed);
+
+  return (
+    <div className="min-h-screen bg-[#F9FBF9] text-[#1B3E09] flex flex-col selection:bg-[#1B3E09] selection:text-[#EBF3EC]">
+      {/* ========================================================= */}
+      {/* TOP COMPACT NAVIGATION BAR                                 */}
+      {/* ========================================================= */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#1B3E09]/[0.08] px-4 sm:px-6 py-2.5">
+        <div className="max-w-5xl mx-auto flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onBackToLanding}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1B3E09]/70 hover:text-[#1B3E09] transition-colors cursor-pointer min-h-[44px] min-w-[44px]"
+              title="Return to public site"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span className="hidden sm:inline">Landing Page</span>
+            </button>
+            <div className="h-4 w-px bg-[#1B3E09]/15 hidden sm:block" />
+            <div className="flex items-center gap-2">
+              <BrandLogo size="xs" />
+              <span className="text-base font-black tracking-tight text-[#1B3E09]">Fitbymacro</span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setIsRefreshing(true);
+                fetchDashboardData(activeToken, true);
+              }}
+              disabled={isRefreshing}
+              className="p-2.5 rounded-xl border border-[#1B3E09]/10 bg-[#F9FBF9] text-[#1B3E09] hover:bg-[#EBF3EC] cursor-pointer transition-all min-h-[44px] min-w-[44px] flex items-center justify-center"
+              title="Refresh dashboard from backend"
+            >
+              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#1B3E09]/10 bg-[#F9FBF9] hover:bg-red-50 hover:text-red-800 hover:border-red-200 text-xs font-bold text-[#1B3E09]/80 cursor-pointer transition-all min-h-[44px]"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Log out</span>
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* Main Dashboard Container */}
-      <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 flex-1">
-        {/* Date & Live Sync Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#10131A] p-4 rounded-2xl border border-white/10 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-stone-900 border border-white/10 flex items-center justify-center text-emerald-400">
-              <Calendar className="w-5 h-5" />
-            </div>
+      {/* Main Content Area */}
+      <main className="flex-1 max-w-5xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+        {/* ========================================================= */}
+        {/* HEADER: PERSONAL GREETING (Strictly adheres to brief)      */}
+        {/* "Good to see you, {user.firstName}"                       */}
+        {/* "Here’s your nutrition for today."                        */}
+        {/* ========================================================= */}
+        <section className="bg-white border border-[#1B3E09]/[0.08] rounded-3xl p-6 sm:p-7 shadow-[0_4px_20px_rgba(27,62,9,0.04)]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <div className="flex items-center gap-2">
-                <span className="font-extrabold text-sm sm:text-base text-white">Today's Nutrition Summary</span>
-                <span className="text-xs text-stone-400 font-mono">
-                  {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
-                </span>
-              </div>
-              <p className="text-xs text-stone-400 flex items-center gap-1.5 mt-0.5">
-                <span className="w-2 h-2 rounded-full bg-[#25D366]" />
-                <span>Last updated: {data.lastSyncedAt}</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#1B3E09]/50 block mb-1">
+                Personal Dashboard
+              </span>
+              <h1 className="text-2xl sm:text-3xl font-black text-[#1B3E09] tracking-tight">
+                Good to see you, {user.firstName}
+              </h1>
+              <p className="text-sm sm:text-base text-[#1B3E09]/75 mt-0.5 font-medium">
+                Here’s your nutrition for today.
               </p>
             </div>
-          </div>
 
-          <div className="flex items-center gap-2 self-start sm:self-auto">
-            <button
-              onClick={() => fetchDashboardData(token)}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-300 text-xs font-medium border border-white/10 transition-colors cursor-pointer"
-            >
-              <RefreshCw className="w-3 h-3 text-stone-400" />
-              <span>Refresh</span>
-            </button>
-            <div className="px-3 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 text-xs font-medium flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#25D366]" />
-              <span>Target calibrated with Mifflin St. Jeor</span>
+            <div className="flex items-center gap-2.5 self-start sm:self-auto bg-[#F9FBF9] border border-[#1B3E09]/10 px-3.5 py-2 rounded-2xl text-xs font-bold text-[#1B3E09]">
+              <div className="w-2 h-2 rounded-full bg-[#25D366] animate-pulse" />
+              <span>Synced via WhatsApp</span>
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* 1. SUMMARY CARDS (Daily Goal, Consumed, Remaining, Burned) */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          {/* Daily Goal */}
-          <div className="bg-[#10131A] p-4 sm:p-5 rounded-2xl border border-white/10 shadow-sm relative overflow-hidden group hover:border-emerald-500/30 transition-all">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-stone-400">Daily Goal</span>
-              <div className="w-8 h-8 rounded-xl bg-emerald-950/60 text-emerald-400 border border-emerald-500/30 flex items-center justify-center">
-                <Flame className="w-4 h-4" />
+        {/* ========================================================= */}
+        {/* HERO SECTION: CALORIES RING & MACRO RINGS                  */}
+        {/* ========================================================= */}
+        <section className="grid grid-cols-1 md:grid-cols-12 gap-5">
+          {/* 1. CALORIES HERO RING (md:col-span-6) */}
+          <div className="md:col-span-6 bg-white border border-[#1B3E09]/[0.08] rounded-3xl p-6 sm:p-7 shadow-[0_4px_20px_rgba(27,62,9,0.04)] flex flex-col justify-between">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-[#EBF3EC] text-[#1B3E09] flex items-center justify-center">
+                  <Flame className="w-4 h-4 text-[#1B3E09]" />
+                </div>
+                <div>
+                  <h2 className="text-base font-black text-[#1B3E09]">Calories Ring</h2>
+                  <span className="text-[11px] text-[#1B3E09]/60 font-medium">Daily energy budget</span>
+                </div>
               </div>
-            </div>
-            <div className="mt-2.5 flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-black text-white font-mono">{data.summary.dailyGoal.toLocaleString()}</span>
-              <span className="text-xs text-stone-400 font-medium">kcal</span>
-            </div>
-            <p className="text-[11px] text-stone-400 mt-1">Calorie budget for target pace</p>
-          </div>
-
-          {/* Consumed */}
-          <div className="bg-[#10131A] p-4 sm:p-5 rounded-2xl border border-white/10 shadow-sm relative overflow-hidden group hover:border-emerald-500/30 transition-all">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-stone-400">Consumed</span>
-              <div className="w-8 h-8 rounded-xl bg-teal-950/60 text-teal-400 border border-teal-500/30 flex items-center justify-center">
-                <Utensils className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-2.5 flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-black text-emerald-400 font-mono">{data.summary.consumed.toLocaleString()}</span>
-              <span className="text-xs text-stone-400 font-medium">kcal</span>
-            </div>
-            <div className="mt-1 flex items-center gap-1 text-[11px] text-stone-400">
-              <span className="font-semibold text-emerald-400">{percentConsumed}%</span>
-              <span>of daily limit</span>
-            </div>
-          </div>
-
-          {/* Remaining */}
-          <div className="bg-[#10131A] p-4 sm:p-5 rounded-2xl border border-white/10 shadow-sm relative overflow-hidden group hover:border-emerald-500/30 transition-all">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-stone-400">Remaining</span>
-              <div className="w-8 h-8 rounded-xl bg-amber-950/60 text-amber-400 border border-amber-500/30 flex items-center justify-center">
-                <Zap className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-2.5 flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-black text-white font-mono">{remainingCals.toLocaleString()}</span>
-              <span className="text-xs text-stone-400 font-medium">kcal</span>
-            </div>
-            <p className="text-[11px] text-stone-400 mt-1">
-              {remainingCals > 0 ? 'Safe runway for dinner & snacks' : 'Limit reached for today'}
-            </p>
-          </div>
-
-          {/* Burned */}
-          <div className="bg-[#10131A] p-4 sm:p-5 rounded-2xl border border-white/10 shadow-sm relative overflow-hidden group hover:border-emerald-500/30 transition-all">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-stone-400">Burned</span>
-              <div className="w-8 h-8 rounded-xl bg-rose-950/60 text-rose-400 border border-rose-500/30 flex items-center justify-center">
-                <Activity className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-2.5 flex items-baseline gap-1.5">
-              <span className="text-2xl sm:text-3xl font-black text-rose-400 font-mono">{data.summary.burned.toLocaleString()}</span>
-              <span className="text-xs text-stone-400 font-medium">kcal</span>
-            </div>
-            <p className="text-[11px] text-stone-400 mt-1">Exercise & active calorie expenditure</p>
-          </div>
-        </div>
-
-        {/* 2. PROGRESS RING & MACRO BREAKDOWN (Two-Column Interactive Block) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Circular Progress Ring */}
-          <div className="lg:col-span-5 bg-[#10131A] rounded-3xl p-6 sm:p-7 border border-white/10 shadow-sm flex flex-col items-center justify-center text-center relative overflow-hidden">
-            <div className="w-full flex items-center justify-between mb-4 pb-2 border-b border-white/10">
-              <span className="text-xs font-bold uppercase tracking-wider text-stone-400">Daily Calorie Balance</span>
-              <span className="text-xs font-semibold text-emerald-400 bg-emerald-950/80 px-2.5 py-0.5 rounded-full border border-emerald-500/30">
-                {percentConsumed}% Logged
+              <span className="px-2.5 py-1 rounded-full bg-[#EBF3EC] text-[#1B3E09] text-[11px] font-black tracking-wide">
+                {caloriesPercent}%
               </span>
             </div>
 
-            {/* SVG Ring */}
-            <div className="relative w-48 h-48 sm:w-56 sm:h-56 my-2 flex items-center justify-center">
-              <svg className="w-full h-full transform -rotate-90" viewBox="0 0 160 160">
-                {/* Background Ring */}
-                <circle
-                  cx="80"
-                  cy="80"
-                  r={radius}
-                  stroke="currentColor"
-                  strokeWidth="12"
-                  className="text-stone-800"
-                  fill="transparent"
-                />
-                {/* Progress Ring with Gradient */}
-                <circle
-                  cx="80"
-                  cy="80"
-                  r={radius}
-                  stroke="url(#ringGradient)"
-                  strokeWidth="12"
-                  strokeDasharray={circumference}
-                  strokeDashoffset={strokeDashoffset}
-                  strokeLinecap="round"
-                  className="transition-all duration-700 ease-out"
-                  fill="transparent"
-                />
-                <defs>
-                  <linearGradient id="ringGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#10B981" />
-                    <stop offset="50%" stopColor="#14B8A6" />
-                    <stop offset="100%" stopColor="#25D366" />
-                  </linearGradient>
-                </defs>
-              </svg>
+            {/* Central Ring Presentation */}
+            <div className="flex flex-col sm:flex-row items-center justify-around gap-6 my-2">
+              <CircularProgressRing
+                value={caloriesConsumed}
+                target={caloriesTarget}
+                size={160}
+                strokeWidth={14}
+                strokeColor="#1B3E09"
+                trackColor="#EBF3EC"
+              >
+                <span className="text-3xl font-black text-[#1B3E09] tracking-tight leading-none">
+                  {caloriesRemaining.toLocaleString()}
+                </span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#1B3E09]/60 mt-1">
+                  kcal remaining
+                </span>
+              </CircularProgressRing>
 
-              {/* Inside Ring Content */}
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-3xl sm:text-4xl font-black text-white font-mono tracking-tight">
-                  {data.summary.consumed}
-                </span>
-                <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
-                  / {data.summary.dailyGoal} kcal
-                </span>
-                <span className="text-xs text-emerald-400 font-semibold mt-1">
-                  {remainingCals} kcal left
-                </span>
+              {/* Calorie Stats Breakdown */}
+              <div className="space-y-3 text-center sm:text-left">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#1B3E09]/60 block">
+                    Consumed Today
+                  </span>
+                  <div className="text-2xl font-black text-[#1B3E09] font-mono">
+                    {caloriesConsumed.toLocaleString()}{' '}
+                    <span className="text-xs font-normal text-[#1B3E09]/60">kcal</span>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#1B3E09]/60 block">
+                    Daily Goal (Target)
+                  </span>
+                  <div className="text-base font-bold text-[#1B3E09]/80 font-mono">
+                    {caloriesTarget.toLocaleString()} kcal
+                  </div>
+                </div>
+
+                <div className="inline-block px-3 py-1 rounded-xl bg-[#EBF3EC] text-[11px] font-black text-[#1B3E09]">
+                  {caloriesRemaining > 0 ? `${caloriesRemaining.toLocaleString()} kcal left for dinner/snack` : 'Calorie target reached!'}
+                </div>
               </div>
-            </div>
-
-            {/* Motivational Pace Tag */}
-            <div className="mt-3 w-full bg-stone-900/90 rounded-xl p-3 border border-white/10 flex items-center justify-between text-xs">
-              <span className="text-stone-300 font-medium">Projected Outcome:</span>
-              <span className="text-emerald-400 font-bold flex items-center gap-1">
-                <TrendingUp className="w-3.5 h-3.5" />
-                <span>On Pace ({data.user.goalPace})</span>
-              </span>
             </div>
           </div>
 
-          {/* 3. MACRO BREAKDOWN (Protein, Carbs, Fat with Progress Bars) */}
-          <div className="lg:col-span-7 bg-[#10131A] rounded-3xl p-6 sm:p-7 border border-white/10 shadow-sm flex flex-col justify-between">
+          {/* 2. MACRONUTRIENT RINGS (PROTEIN, CARBS, FAT) (md:col-span-6) */}
+          <div className="md:col-span-6 bg-white border border-[#1B3E09]/[0.08] rounded-3xl p-6 sm:p-7 shadow-[0_4px_20px_rgba(27,62,9,0.04)] flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between mb-4 pb-2 border-b border-white/10">
+              <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-stone-400">Macro Targets</span>
-                  <span className="text-[10px] text-stone-400 bg-stone-900 px-2 py-0.5 rounded border border-white/10">
-                    Grams & Percentages
+                  <div className="w-8 h-8 rounded-xl bg-[#EBF3EC] text-[#1B3E09] flex items-center justify-center">
+                    <Sparkles className="w-4 h-4 text-[#1B3E09]" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-black text-[#1B3E09]">Macro Targets</h2>
+                    <span className="text-[11px] text-[#1B3E09]/60 font-medium">Protein, Carbs & Fat breakdown</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 3 Macro Rings side by side */}
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-4 my-2">
+                {/* Protein Ring */}
+                <div className="flex flex-col items-center text-center p-3 rounded-2xl bg-[#F9FBF9] border border-[#1B3E09]/[0.06]">
+                  <CircularProgressRing
+                    value={proteinConsumed}
+                    target={proteinTarget}
+                    size={84}
+                    strokeWidth={8}
+                    strokeColor="#2E6B18"
+                    trackColor="#EBF3EC"
+                  >
+                    <span className="text-xs font-black text-[#1B3E09]">{proteinConsumed}g</span>
+                  </CircularProgressRing>
+                  <span className="text-xs font-black text-[#1B3E09] mt-2 block">Protein</span>
+                  <span className="text-[10px] text-[#1B3E09]/60 font-medium font-mono">
+                    {proteinConsumed} / {proteinTarget}g
+                  </span>
+                  <span className="text-[9px] font-bold text-emerald-800 bg-emerald-100/70 px-1.5 py-0.5 rounded-md mt-1">
+                    {proteinRemaining}g left
                   </span>
                 </div>
-                <span className="text-xs text-stone-400">1.8g protein per kg goal</span>
-              </div>
 
-              <div className="space-y-5">
-                {/* Protein Bar */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-                      <span className="font-bold text-white text-sm">Protein</span>
-                      <span className="text-stone-400 text-[11px]">(Muscle preservation & satiety)</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 font-mono">
-                      <span className="font-bold text-emerald-300 text-sm">{data.macros.protein.consumed}g</span>
-                      <span className="text-stone-400">/ {data.macros.protein.target}g</span>
-                      <span className="text-[11px] text-stone-400 font-sans font-bold">({proteinPercent}%)</span>
-                    </div>
-                  </div>
-                  <div className="w-full bg-stone-900 h-3 rounded-full overflow-hidden border border-white/10">
-                    <div
-                      className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full transition-all duration-500"
-                      style={{ width: `${proteinPercent}%` }}
-                    />
-                  </div>
-                  <div className="flex justify-between text-[10px] text-stone-400">
-                    <span>{Math.round(data.macros.protein.consumed * 4)} kcal from protein</span>
-                    <span>{Math.max(0, data.macros.protein.target - data.macros.protein.consumed)}g remaining</span>
-                  </div>
+                {/* Carbs Ring */}
+                <div className="flex flex-col items-center text-center p-3 rounded-2xl bg-[#F9FBF9] border border-[#1B3E09]/[0.06]">
+                  <CircularProgressRing
+                    value={carbsConsumed}
+                    target={carbsTarget}
+                    size={84}
+                    strokeWidth={8}
+                    strokeColor="#8A6500"
+                    trackColor="#FFF4D6"
+                  >
+                    <span className="text-xs font-black text-[#8A6500]">{carbsConsumed}g</span>
+                  </CircularProgressRing>
+                  <span className="text-xs font-black text-[#1B3E09] mt-2 block">Carbs</span>
+                  <span className="text-[10px] text-[#1B3E09]/60 font-medium font-mono">
+                    {carbsConsumed} / {carbsTarget}g
+                  </span>
+                  <span className="text-[9px] font-bold text-amber-900 bg-amber-100/70 px-1.5 py-0.5 rounded-md mt-1">
+                    {carbsRemaining}g left
+                  </span>
                 </div>
 
-                {/* Carbohydrates Bar */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
-                      <span className="font-bold text-white text-sm">Carbohydrates</span>
-                      <span className="text-stone-400 text-[11px]">(Glycogen & daily energy)</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 font-mono">
-                      <span className="font-bold text-amber-300 text-sm">{data.macros.carbs.consumed}g</span>
-                      <span className="text-stone-400">/ {data.macros.carbs.target}g</span>
-                      <span className="text-[11px] text-stone-400 font-sans font-bold">({carbsPercent}%)</span>
-                    </div>
-                  </div>
-                  <div className="w-full bg-stone-900 h-3 rounded-full overflow-hidden border border-white/10">
-                    <div
-                      className="h-full bg-gradient-to-r from-amber-500 to-yellow-400 rounded-full transition-all duration-500"
-                      style={{ width: `${carbsPercent}%` }}
-                    />
-                  </div>
-                  <div className="flex justify-between text-[10px] text-stone-400">
-                    <span>{Math.round(data.macros.carbs.consumed * 4)} kcal from carbs</span>
-                    <span>{Math.max(0, data.macros.carbs.target - data.macros.carbs.consumed)}g remaining</span>
-                  </div>
-                </div>
-
-                {/* Dietary Fats Bar */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-purple-400" />
-                      <span className="font-bold text-white text-sm">Healthy Fats</span>
-                      <span className="text-stone-400 text-[11px]">(Hormonal balance & cell function)</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 font-mono">
-                      <span className="font-bold text-purple-300 text-sm">{data.macros.fat.consumed}g</span>
-                      <span className="text-stone-400">/ {data.macros.fat.target}g</span>
-                      <span className="text-[11px] text-stone-400 font-sans font-bold">({fatPercent}%)</span>
-                    </div>
-                  </div>
-                  <div className="w-full bg-stone-900 h-3 rounded-full overflow-hidden border border-white/10">
-                    <div
-                      className="h-full bg-gradient-to-r from-purple-500 to-rose-400 rounded-full transition-all duration-500"
-                      style={{ width: `${fatPercent}%` }}
-                    />
-                  </div>
-                  <div className="flex justify-between text-[10px] text-stone-400">
-                    <span>{Math.round(data.macros.fat.consumed * 9)} kcal from fats</span>
-                    <span>{Math.max(0, data.macros.fat.target - data.macros.fat.consumed)}g remaining</span>
-                  </div>
+                {/* Fat Ring */}
+                <div className="flex flex-col items-center text-center p-3 rounded-2xl bg-[#F9FBF9] border border-[#1B3E09]/[0.06]">
+                  <CircularProgressRing
+                    value={fatConsumed}
+                    target={fatTarget}
+                    size={84}
+                    strokeWidth={8}
+                    strokeColor="#1F4E5B"
+                    trackColor="#E1F1F5"
+                  >
+                    <span className="text-xs font-black text-[#1F4E5B]">{fatConsumed}g</span>
+                  </CircularProgressRing>
+                  <span className="text-xs font-black text-[#1B3E09] mt-2 block">Fat</span>
+                  <span className="text-[10px] text-[#1B3E09]/60 font-medium font-mono">
+                    {fatConsumed} / {fatTarget}g
+                  </span>
+                  <span className="text-[9px] font-bold text-cyan-950 bg-cyan-100/70 px-1.5 py-0.5 rounded-md mt-1">
+                    {fatRemaining}g left
+                  </span>
                 </div>
               </div>
             </div>
 
-            {/* Bottom Quick Advice */}
-            <div className="mt-5 pt-3 border-t border-white/10 flex items-center justify-between text-xs text-stone-400">
-              <span className="flex items-center gap-1.5 text-stone-300">
-                <Sparkles className="w-3.5 h-3.5 text-[#25D366]" />
-                <span>Tip: Aim for at least 30g protein at your next meal to hit target.</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowSimulateModal(true)}
-                className="text-emerald-400 hover:text-emerald-300 font-semibold cursor-pointer underline text-[11px]"
-              >
-                + Log via WhatsApp
-              </button>
+            <div className="text-[11px] text-[#1B3E09]/65 bg-[#EBF3EC]/50 p-2.5 rounded-xl border border-[#1B3E09]/[0.06] text-center mt-2">
+              Calculated specifically for your body and deficit goals.
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* 4. TODAY'S MEAL LIST WITH CALORIE & MACRO BREAKDOWN FOR EACH MEAL */}
-        <div className="bg-[#10131A] rounded-3xl p-6 sm:p-7 border border-white/10 shadow-sm space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/10">
+        {/* ========================================================= */}
+        {/* TODAY'S LOGGED MEALS & EMPTY STATE                         */}
+        {/* ========================================================= */}
+        <section className="bg-white border border-[#1B3E09]/[0.08] rounded-3xl p-6 sm:p-7 shadow-[0_4px_20px_rgba(27,62,9,0.04)] space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#1B3E09]/[0.08] pb-4">
             <div>
-              <h2 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
-                <span>Today's Logged Meals</span>
-                <span className="text-xs font-mono font-bold text-emerald-300 bg-emerald-950 px-2 py-0.5 rounded-full border border-emerald-800">
-                  {data.meals.length} Meals
-                </span>
-              </h2>
-              <p className="text-xs text-stone-400 mt-0.5">
-                Automatically identified from your WhatsApp photos, voice memos, and text messages.
+              <h2 className="text-lg font-black text-[#1B3E09] tracking-tight">Today's Logged Meals</h2>
+              <p className="text-xs text-[#1B3E09]/70">
+                Meals and snacks automatically analyzed from your WhatsApp photos and voice messages.
               </p>
             </div>
 
-            {/* Filter Tabs */}
-            <div className="flex items-center gap-1 bg-stone-900/80 p-1 rounded-xl border border-white/10 text-xs overflow-x-auto">
-              {(['all', 'breakfast', 'lunch', 'dinner', 'snack'] as const).map((filter) => (
-                <button
-                  key={filter}
-                  onClick={() => setActiveMealFilter(filter)}
-                  className={`px-3 py-1.5 rounded-lg capitalize font-medium transition-colors cursor-pointer ${
-                    activeMealFilter === filter
-                      ? 'bg-emerald-500 text-stone-950 font-bold shadow-xs'
-                      : 'text-stone-400 hover:text-white'
-                  }`}
+            {/* Simulate WhatsApp Meal Button */}
+            <button
+              type="button"
+              onClick={() => setMealModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-bold text-xs cursor-pointer transition-all active:scale-95 shadow-xs shrink-0 min-h-[44px]"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Simulate WhatsApp Log</span>
+            </button>
+          </div>
+
+          {/* Meals List OR Empty State */}
+          {meals && meals.length > 0 ? (
+            <div className="grid grid-cols-1 gap-3 pt-1">
+              {meals.map((meal) => (
+                <div
+                  key={meal.id}
+                  className="p-4 rounded-2xl border border-[#1B3E09]/[0.08] bg-[#F9FBF9] hover:bg-[#EBF3EC]/30 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
-                  {filter}
-                </button>
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-[#1B3E09] text-white">
+                        {meal.mealType}
+                      </span>
+                      <h3 className="text-sm font-bold text-[#1B3E09]">{meal.name}</h3>
+                      <span className="text-xs text-[#1B3E09]/50 font-medium flex items-center gap-1">
+                        <Clock className="w-3 h-3" />
+                        {meal.time}
+                      </span>
+                    </div>
+                    {meal.description && (
+                      <p className="text-xs text-[#1B3E09]/70 leading-relaxed max-w-xl">
+                        {meal.description}
+                      </p>
+                    )}
+                    <div className="flex items-center gap-1.5 text-[11px] text-[#1B3E09]/60 pt-0.5">
+                      {meal.loggedVia === 'whatsapp_photo' && (
+                        <span className="inline-flex items-center gap-1 text-emerald-800 font-medium">
+                          <Camera className="w-3 h-3" /> WhatsApp Photo Verified
+                        </span>
+                      )}
+                      {meal.loggedVia === 'whatsapp_voice' && (
+                        <span className="inline-flex items-center gap-1 text-emerald-800 font-medium">
+                          <Mic className="w-3 h-3" /> WhatsApp Voice Note
+                        </span>
+                      )}
+                      {meal.loggedVia === 'whatsapp_text' && (
+                        <span className="inline-flex items-center gap-1 text-emerald-800 font-medium">
+                          <MessageSquare className="w-3 h-3" /> WhatsApp Chat
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Meal Macro Pills */}
+                  <div className="flex items-center gap-2 self-start sm:self-auto shrink-0 font-mono text-xs">
+                    <span className="px-2.5 py-1 rounded-xl bg-white border border-[#1B3E09]/10 font-bold text-[#1B3E09]">
+                      {meal.calories} kcal
+                    </span>
+                    <span className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-100 text-[11px] font-bold">
+                      P: {meal.protein}g
+                    </span>
+                    <span className="px-2 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-100 text-[11px] font-bold">
+                      C: {meal.carbs}g
+                    </span>
+                    <span className="px-2 py-1 rounded-lg bg-cyan-50 text-cyan-900 border border-cyan-100 text-[11px] font-bold">
+                      F: {meal.fat}g
+                    </span>
+                  </div>
+                </div>
               ))}
             </div>
+          ) : (
+            /* EMPTY STATE */
+            <div className="py-12 px-4 text-center space-y-3 rounded-2xl border-2 border-dashed border-[#1B3E09]/15 bg-[#F9FBF9]">
+              <div className="w-12 h-12 rounded-2xl bg-[#EBF3EC] text-[#1B3E09] flex items-center justify-center mx-auto">
+                <Utensils className="w-6 h-6" />
+              </div>
+              <h3 className="text-base font-black text-[#1B3E09]">No meals logged yet today</h3>
+              <p className="text-xs sm:text-sm text-[#1B3E09]/70 max-w-md mx-auto">
+                Snap a meal photo or send a quick voice message via WhatsApp. Your calories and macros will appear here automatically.
+              </p>
+              <button
+                type="button"
+                onClick={() => setMealModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-bold text-xs cursor-pointer shadow-xs min-h-[44px]"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Simulate your first meal</span>
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* ========================================================= */}
+        {/* PREVIOUS-DAY DATA & HISTORY                                */}
+        {/* ========================================================= */}
+        <section className="bg-white border border-[#1B3E09]/[0.08] rounded-3xl p-6 sm:p-7 shadow-[0_4px_20px_rgba(27,62,9,0.04)] space-y-4">
+          <div>
+            <h2 className="text-lg font-black text-[#1B3E09] tracking-tight">History & Previous Days</h2>
+            <p className="text-xs text-[#1B3E09]/70">
+              Track your day-to-day macronutrient consistency and calorie compliance.
+            </p>
           </div>
 
-          {/* Meals Cards Grid / List */}
-          <div className="space-y-3">
-            {filteredMeals.length === 0 ? (
-              <div className="text-center py-8 text-stone-400 text-sm">
-                No {activeMealFilter !== 'all' ? activeMealFilter : ''} meals logged yet today.
-              </div>
-            ) : (
-              filteredMeals.map((meal) => {
-                const getBadgeIcon = (method: string) => {
-                  if (method === 'whatsapp_photo') return <Camera className="w-3 h-3 text-emerald-400" />;
-                  if (method === 'whatsapp_voice') return <Mic className="w-3 h-3 text-teal-400" />;
-                  return <MessageSquare className="w-3 h-3 text-emerald-400" />;
-                };
-
-                const getBadgeLabel = (method: string) => {
-                  if (method === 'whatsapp_photo') return 'WhatsApp Photo';
-                  if (method === 'whatsapp_voice') return 'WhatsApp Voice';
-                  return 'WhatsApp Text';
-                };
-
+          {history && history.length > 0 ? (
+            <div className="space-y-2.5">
+              {history.map((day, idx) => {
+                const isExpanded = expandedDayIndex === idx;
+                const percent = Math.min(100, Math.round((day.calories.consumed / day.calories.target) * 100));
                 return (
                   <div
-                    key={meal.id}
-                    className="p-4 sm:p-5 rounded-2xl bg-[#141822] border border-white/10 hover:border-white/20 transition-all flex flex-col md:flex-row md:items-center justify-between gap-4"
+                    key={day.date}
+                    className="rounded-2xl border border-[#1B3E09]/[0.08] bg-[#F9FBF9] overflow-hidden transition-all"
                   >
-                    {/* Left Meal Details */}
-                    <div className="space-y-1.5 flex-1 min-w-0">
-                      <div className="flex items-center gap-2.5 flex-wrap">
-                        <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-500/30">
-                          {meal.mealType}
-                        </span>
-                        <h3 className="font-bold text-white text-base truncate">{meal.name}</h3>
-                        <span className="text-xs text-stone-400 flex items-center gap-1 font-mono">
-                          <Clock className="w-3 h-3 text-stone-500" />
-                          <span>{meal.time}</span>
-                        </span>
-                      </div>
-
-                      {meal.description && (
-                        <p className="text-xs text-stone-400 leading-relaxed max-w-2xl">{meal.description}</p>
-                      )}
-
-                      <div className="flex items-center gap-2 pt-0.5">
-                        <span className="inline-flex items-center gap-1 text-[11px] text-stone-400 bg-stone-900/90 px-2 py-0.5 rounded-md border border-white/10">
-                          {getBadgeIcon(meal.loggedVia)}
-                          <span>{getBadgeLabel(meal.loggedVia)}</span>
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Right Calories & Macro Breakdown for this specific meal */}
-                    <div className="flex items-center gap-3 sm:gap-6 border-t md:border-t-0 pt-3 md:pt-0 border-white/10 shrink-0">
-                      {/* Total Calories */}
-                      <div className="text-left md:text-right">
-                        <div className="text-lg sm:text-xl font-black text-white font-mono">{meal.calories}</div>
-                        <div className="text-[10px] text-stone-400 uppercase tracking-wider font-semibold">Calories</div>
-                      </div>
-
-                      {/* Specific Macros (Protein / Carbs / Fat) */}
-                      <div className="flex items-center gap-2 sm:gap-3 bg-stone-900/80 p-2.5 rounded-xl border border-white/10">
-                        {/* Protein */}
-                        <div className="text-center px-1">
-                          <div className="text-xs font-bold font-mono text-emerald-300">{meal.protein}g</div>
-                          <div className="text-[10px] text-stone-400">Protein</div>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedDayIndex(isExpanded ? null : idx)}
+                      className="w-full p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left cursor-pointer hover:bg-[#EBF3EC]/30 min-h-[44px]"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-[#EBF3EC] flex flex-col items-center justify-center font-bold text-[#1B3E09] text-xs">
+                          <span>{day.dayLabel.split(' ')[0].slice(0, 3)}</span>
                         </div>
-                        <div className="w-px h-6 bg-white/10" />
-                        {/* Carbs */}
-                        <div className="text-center px-1">
-                          <div className="text-xs font-bold font-mono text-amber-300">{meal.carbs}g</div>
-                          <div className="text-[10px] text-stone-400">Carbs</div>
-                        </div>
-                        <div className="w-px h-6 bg-white/10" />
-                        {/* Fat */}
-                        <div className="text-center px-1">
-                          <div className="text-xs font-bold font-mono text-purple-300">{meal.fat}g</div>
-                          <div className="text-[10px] text-stone-400">Fat</div>
+                        <div>
+                          <div className="font-bold text-sm text-[#1B3E09]">{day.dayLabel}</div>
+                          <span className="text-[11px] text-[#1B3E09]/60 font-mono">{day.date}</span>
                         </div>
                       </div>
-                    </div>
+
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <div className="font-mono text-xs">
+                          <span className="font-black text-[#1B3E09]">{day.calories.consumed}</span>
+                          <span className="text-[#1B3E09]/50"> / {day.calories.target} kcal</span>
+                        </div>
+
+                        <div className="hidden sm:flex items-center gap-1.5 text-[11px] font-mono">
+                          <span className="text-emerald-800 font-bold">P: {day.macros.protein.consumed}g</span>
+                          <span className="text-[#1B3E09]/30">•</span>
+                          <span className="text-amber-800 font-bold">C: {day.macros.carbs.consumed}g</span>
+                          <span className="text-[#1B3E09]/30">•</span>
+                          <span className="text-cyan-800 font-bold">F: {day.macros.fat.consumed}g</span>
+                        </div>
+
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-900">
+                          {percent}% Target Met
+                        </span>
+
+                        {isExpanded ? (
+                          <ChevronUp className="w-4 h-4 text-[#1B3E09]/50" />
+                        ) : (
+                          <ChevronDown className="w-4 h-4 text-[#1B3E09]/50" />
+                        )}
+                      </div>
+                    </button>
+
+                    {/* Expanded details */}
+                    {isExpanded && (
+                      <div className="px-4 pb-4 pt-2 border-t border-[#1B3E09]/[0.06] bg-white text-xs space-y-2">
+                        <div className="grid grid-cols-3 gap-2 text-center py-2">
+                          <div className="p-2 rounded-xl bg-[#F9FBF9] border border-[#1B3E09]/10">
+                            <span className="text-[10px] uppercase font-bold text-[#1B3E09]/60 block">Protein</span>
+                            <span className="font-black text-sm text-[#1B3E09]">
+                              {day.macros.protein.consumed} / {day.macros.protein.target}g
+                            </span>
+                          </div>
+                          <div className="p-2 rounded-xl bg-[#F9FBF9] border border-[#1B3E09]/10">
+                            <span className="text-[10px] uppercase font-bold text-[#1B3E09]/60 block">Carbs</span>
+                            <span className="font-black text-sm text-[#1B3E09]">
+                              {day.macros.carbs.consumed} / {day.macros.carbs.target}g
+                            </span>
+                          </div>
+                          <div className="p-2 rounded-xl bg-[#F9FBF9] border border-[#1B3E09]/10">
+                            <span className="text-[10px] uppercase font-bold text-[#1B3E09]/60 block">Fat</span>
+                            <span className="font-black text-sm text-[#1B3E09]">
+                              {day.macros.fat.consumed} / {day.macros.fat.target}g
+                            </span>
+                          </div>
+                        </div>
+                        <div className="text-[11px] text-[#1B3E09]/70 text-center font-medium">
+                          {day.mealsCount} meals logged • Verified via WhatsApp history
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
-              })
-            )}
-          </div>
-        </div>
-
-        {/* WhatsApp Bot Direct Connection Card */}
-        <div className="bg-gradient-to-r from-emerald-950/60 via-[#10131A] to-teal-950/60 rounded-3xl p-6 border border-emerald-500/30 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#25D366] text-stone-950 flex items-center justify-center font-bold text-xl shadow-lg shrink-0">
-              <MessageSquare className="w-6 h-6 fill-stone-950" />
+              })}
             </div>
-            <div>
-              <h3 className="font-extrabold text-white text-base">Want to log your next meal right now?</h3>
-              <p className="text-xs text-stone-300 mt-0.5">
-                Simply send a quick photo, audio recording, or text to your Fitbymacro WhatsApp bot.
-              </p>
+          ) : (
+            <div className="p-6 text-center text-xs text-[#1B3E09]/60 bg-[#F9FBF9] rounded-2xl">
+              No historical logs available yet. Future days will appear here.
             </div>
-          </div>
-
-          <a
-            href={`https://wa.me/19863056931?text=Hey%20Fitbymacro!%20Logging%20my%20next%20meal%20for%20my%20dashboard%20(${data.user.name}).`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full sm:w-auto px-5 py-3 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-stone-950 font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 active:scale-[0.98] transition-all cursor-pointer shrink-0"
-          >
-            <span>Open WhatsApp Chat</span>
-            <ExternalLink className="w-4 h-4" />
-          </a>
-        </div>
+          )}
+        </section>
       </main>
 
-      {/* Interactive Modal to Simulate WhatsApp Meal Logging */}
-      {showSimulateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/80 backdrop-blur-md animate-fade-in">
-          <div className="bg-[#10131A] text-white w-full max-w-md rounded-3xl p-6 border border-white/15 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-white/10">
+      {/* ========================================================= */}
+      {/* SIMULATE WHATSAPP MEAL MODAL                               */}
+      {/* ========================================================= */}
+      {mealModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 border border-[#1B3E09]/15 shadow-xl animate-fade-in">
+            <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="p-1.5 rounded-lg bg-emerald-950 text-emerald-400 border border-emerald-500/30">
-                  <MessageSquare className="w-4 h-4" />
-                </span>
-                <h3 className="text-base font-bold text-white">Simulate WhatsApp Meal</h3>
+                <div className="w-8 h-8 rounded-xl bg-[#25D366] text-white flex items-center justify-center">
+                  <Camera className="w-4 h-4" />
+                </div>
+                <h3 className="text-base font-black text-[#1B3E09]">Simulate WhatsApp Meal</h3>
               </div>
               <button
-                onClick={() => setShowSimulateModal(false)}
-                className="text-stone-400 hover:text-white text-xs cursor-pointer"
+                type="button"
+                onClick={() => setMealModalOpen(false)}
+                className="text-xs font-bold text-[#1B3E09]/60 hover:text-[#1B3E09] p-2"
               >
-                ✕ Close
+                Cancel
               </button>
             </div>
 
-            <p className="text-xs text-stone-400">
-              Simulates sending a meal to your WhatsApp bot. Watch your summary cards, circular ring, and macro bars update in real time!
+            <p className="text-xs text-[#1B3E09]/70 leading-relaxed">
+              Test adding a meal to your authenticated backend profile. The rings and remaining calories will update immediately.
             </p>
 
-            <form onSubmit={handleSimulateMeal} className="space-y-3.5 text-xs">
-              <div>
-                <label className="block text-stone-300 font-semibold mb-1">Meal Title</label>
+            <form onSubmit={handleSimulateLogMeal} className="space-y-3">
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-[#1B3E09]/80 block">
+                  Meal Name
+                </label>
                 <input
                   type="text"
+                  placeholder="e.g. Grilled Chicken Breast Bowl"
+                  value={mealName}
+                  onChange={(e) => setMealName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#1B3E09]/15 text-xs text-[#1B3E09] font-medium"
                   required
-                  value={simMealName}
-                  onChange={(e) => setSimMealName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-stone-900 border border-white/15 text-white"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-stone-300 font-semibold mb-1">Meal Slot</label>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[#1B3E09]/80 block">
+                    Meal Type
+                  </label>
                   <select
-                    value={simMealType}
-                    onChange={(e) => setSimMealType(e.target.value as any)}
-                    className="w-full px-2.5 py-2 rounded-xl bg-stone-900 border border-white/15 text-white"
+                    value={mealType}
+                    onChange={(e: any) => setMealType(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-[#1B3E09]/15 text-xs text-[#1B3E09] font-bold bg-[#F9FBF9]"
                   >
                     <option value="breakfast">Breakfast</option>
                     <option value="lunch">Lunch</option>
@@ -801,66 +1242,87 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-stone-300 font-semibold mb-1">WhatsApp Channel</label>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[#1B3E09]/80 block">
+                    Logged Via
+                  </label>
                   <select
-                    value={simLoggedVia}
-                    onChange={(e) => setSimLoggedVia(e.target.value as any)}
-                    className="w-full px-2.5 py-2 rounded-xl bg-stone-900 border border-white/15 text-white"
+                    value={mealLoggedVia}
+                    onChange={(e: any) => setMealLoggedVia(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-[#1B3E09]/15 text-xs text-[#1B3E09] font-bold bg-[#F9FBF9]"
                   >
-                    <option value="whatsapp_photo">📸 Photo Log</option>
-                    <option value="whatsapp_voice">🎙️ Voice Memo</option>
-                    <option value="whatsapp_text">💬 Text Message</option>
+                    <option value="whatsapp_photo">WhatsApp Photo</option>
+                    <option value="whatsapp_voice">WhatsApp Voice Note</option>
+                    <option value="whatsapp_text">WhatsApp Text</option>
                   </select>
                 </div>
               </div>
 
               <div className="grid grid-cols-4 gap-2">
                 <div>
-                  <label className="block text-stone-400 text-[11px] mb-1">Calories</label>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-[#1B3E09]/70 block">
+                    Calories
+                  </label>
                   <input
                     type="number"
-                    value={simCalories}
-                    onChange={(e) => setSimCalories(Number(e.target.value))}
-                    className="w-full px-2 py-1.5 rounded-lg bg-stone-900 border border-white/15 text-white text-center font-mono font-bold"
+                    placeholder="450"
+                    value={mealCalories}
+                    onChange={(e) => setMealCalories(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-xl border border-[#1B3E09]/15 text-xs font-mono"
+                    required
                   />
                 </div>
                 <div>
-                  <label className="block text-stone-400 text-[11px] mb-1">Protein (g)</label>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-[#1B3E09]/70 block">
+                    Protein (g)
+                  </label>
                   <input
                     type="number"
-                    value={simProtein}
-                    onChange={(e) => setSimProtein(Number(e.target.value))}
-                    className="w-full px-2 py-1.5 rounded-lg bg-stone-900 border border-white/15 text-emerald-300 text-center font-mono font-bold"
+                    placeholder="38"
+                    value={mealProtein}
+                    onChange={(e) => setMealProtein(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-xl border border-[#1B3E09]/15 text-xs font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-stone-400 text-[11px] mb-1">Carbs (g)</label>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-[#1B3E09]/70 block">
+                    Carbs (g)
+                  </label>
                   <input
                     type="number"
-                    value={simCarbs}
-                    onChange={(e) => setSimCarbs(Number(e.target.value))}
-                    className="w-full px-2 py-1.5 rounded-lg bg-stone-900 border border-white/15 text-amber-300 text-center font-mono font-bold"
+                    placeholder="45"
+                    value={mealCarbs}
+                    onChange={(e) => setMealCarbs(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-xl border border-[#1B3E09]/15 text-xs font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-stone-400 text-[11px] mb-1">Fat (g)</label>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-[#1B3E09]/70 block">
+                    Fat (g)
+                  </label>
                   <input
                     type="number"
-                    value={simFat}
-                    onChange={(e) => setSimFat(Number(e.target.value))}
-                    className="w-full px-2 py-1.5 rounded-lg bg-stone-900 border border-white/15 text-purple-300 text-center font-mono font-bold"
+                    placeholder="12"
+                    value={mealFat}
+                    onChange={(e) => setMealFat(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-xl border border-[#1B3E09]/15 text-xs font-mono"
                   />
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={simulating}
-                className="w-full mt-2 py-3 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-stone-950 font-bold flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-500/20 active:scale-[0.98] transition-all"
-              >
-                <span>{simulating ? 'Syncing to backend...' : 'Log & Sync to Personal Dashboard'}</span>
-                <CheckCircle2 className="w-4 h-4" />
-              </button>
+              <div className="pt-2 flex gap-2">
+                <button
+                  type="submit"
+                  disabled={isLoggingMeal}
+                  className="flex-1 py-3 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {isLoggingMeal ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Plus className="w-3.5 h-3.5" />
+                  )}
+                  <span>Log Meal & Update Rings</span>
+                </button>
+              </div>
             </form>
           </div>
         </div>
@@ -868,3 +1330,5 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
     </div>
   );
 };
+
+export default PersonalDashboard;

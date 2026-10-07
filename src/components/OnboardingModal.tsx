@@ -7,1573 +7,1699 @@ import {
   Phone,
   User,
   ShieldCheck,
-  ExternalLink,
   MessageSquare,
-  Trophy,
+  Send,
   Scale,
-  AlertTriangle,
   Sparkles,
-  Key,
+  Lock,
+  Unlock,
+  Clock,
+  AlertCircle,
+  RefreshCw,
+  CreditCard,
   Flame,
+  Target,
   Activity,
-  Calendar,
+  Zap,
+  Check,
 } from 'lucide-react';
-import { ActivityLevel, Sex, OnboardingData, WeightLossPace } from '../types';
+import { OnboardingData, ServicePlatform, Sex } from '../types';
 import {
   calculateMifflinStJeorBMR,
   calculateTDEE,
   calculateBMI,
   calculateGoalCalories,
   getMinimumSafeWeightKg,
-  getBmiCategory,
   MIN_SAFE_BMI,
 } from '../utils/nutritionCalculators';
-import { getActiveProvider } from '../utils/verificationProvider';
 import { BrandLogo } from './BrandLogo';
 
 interface OnboardingModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onJumpToDemo: () => void;
+  onJumpToDemo?: () => void;
   initialData?: Partial<OnboardingData> | null;
   onOpenDashboardWithToken?: (token: string) => void;
 }
 
+// Country code options for phone input
+const COUNTRY_CODES = [
+  { code: '+1', country: 'US/CA', flag: '🇺🇸' },
+  { code: '+972', country: 'IL', flag: '🇮🇱' },
+  { code: '+44', country: 'UK', flag: '🇬🇧' },
+  { code: '+61', country: 'AU', flag: '🇦🇺' },
+  { code: '+49', country: 'DE', flag: '🇩🇪' },
+  { code: '+33', country: 'FR', flag: '🇫🇷' },
+  { code: '+34', country: 'ES', flag: '🇪🇸' },
+  { code: '+39', country: 'IT', flag: '🇮🇹' },
+  { code: '+55', country: 'BR', flag: '🇧🇷' },
+  { code: '+91', country: 'IN', flag: '🇮🇳' },
+];
+
+// Defined range constants
+const AGE_RANGE = { min: 14, max: 100 };
+const HEIGHT_CM_RANGE = { min: 100, max: 250 };
+const WEIGHT_KG_RANGE = { min: 35, max: 300 };
+
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   isOpen,
   onClose,
-  onJumpToDemo,
   initialData,
   onOpenDashboardWithToken,
 }) => {
-  const activeProvider = getActiveProvider();
+  // Step 1 to 8 state
   const [step, setStep] = useState<number>(1);
   const [unitSystem, setUnitSystem] = useState<'metric' | 'imperial'>('metric');
-  
-  // Verification states
-  const [otpCode, setOtpCode] = useState<string>('');
-  const [isVerifyingOtp, setIsVerifyingOtp] = useState<boolean>(false);
-  const [isVerifiedSuccess, setIsVerifiedSuccess] = useState<boolean>(false);
-  const [otpError, setOtpError] = useState<string>('');
-  const [hasTriggeredBot, setHasTriggeredBot] = useState<boolean>(false);
 
-  const [formData, setFormData] = useState<OnboardingData>({
-    goal: 'lose_weight',
-    activityLevel: 'lightly_active',
-    weightLossPace: 'moderate',
-    sex: 'male',
-    age: 28,
-    heightCm: 178,
-    weightKg: 78,
-    goalWeightKg: 73,
-    weeklyPoundsChange: -1,
-    name: '',
-    phoneCountryCode: '+1',
-    phoneNumber: '',
-    email: '',
-  });
+  // Step 1: Personal Details
+  const [age, setAge] = useState<number>(28);
+  const [heightCm, setHeightCm] = useState<number>(178);
+  const [weightKg, setWeightKg] = useState<number>(78);
+  const [sex, setSex] = useState<Sex>('male');
 
-  // Imperial helper states
+  // Imperial unit state
   const [heightFeet, setHeightFeet] = useState<number>(5);
   const [heightInches, setHeightInches] = useState<number>(10);
   const [weightLbs, setWeightLbs] = useState<number>(172);
-  const [goalWeightLbs, setGoalWeightLbs] = useState<number>(161);
+
+  // Step 2: Goal (Only one can be selected)
+  // 'weight_loss' | 'muscle_gain' | 'maintenance'
+  const [goal, setGoal] = useState<'weight_loss' | 'muscle_gain' | 'maintenance'>('weight_loss');
+  const [targetWeightKg, setTargetWeightKg] = useState<number>(72);
+  const [progressRateKgPerWeek, setProgressRateKgPerWeek] = useState<number>(0.5);
+
+  // Step 3: Activity Level (Defined options only)
+  // 'low' | 'light' | 'moderate' | 'high' | 'very_high'
+  const [activityLevel, setActivityLevel] = useState<'low' | 'light' | 'moderate' | 'high' | 'very_high'>('moderate');
+
+  // Step 4: Service Platform (Telegram vs WhatsApp)
+  const [servicePlatform, setServicePlatform] = useState<ServicePlatform>('telegram');
+
+  // Step 5: Name + Contact
+  const [name, setName] = useState<string>('');
+  const [phoneCountryCode, setPhoneCountryCode] = useState<string>('+1');
+  const [phoneNumber, setPhoneNumber] = useState<string>('');
+
+  // Step 6: Authentication states
+  const [otpCode, setOtpCode] = useState<string>('');
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState<boolean>(false);
+  const [otpError, setOtpError] = useState<string>('');
+  const [authSuccess, setAuthSuccess] = useState<boolean>(false);
+
+  // Step 7: Account Creation Pipeline Animation
+  const [creationStep, setCreationStep] = useState<number>(0);
+  // 0 = starting, 1 = create user, 2 = create profile, 3 = create platform connection, 4 = start 5-day trial, 5 = done
+
+  // Step 8: Trial View & Simulation toggle
+  // 'active_trial' | 'expired_subscribed' | 'expired_unsubscribed'
+  const [trialSimulationMode, setTrialSimulationMode] = useState<'active_trial' | 'expired_subscribed' | 'expired_unsubscribed'>('active_trial');
+  const [selectedPaidPlan, setSelectedPaidPlan] = useState<'monthly' | 'annual'>('annual');
+
+  // Generated user token for session/dashboard
+  const [userToken, setUserToken] = useState<string>('');
 
   // Dedicated input refs for instant typing & accessibility
   const ageInputRef = useRef<HTMLInputElement>(null);
   const heightInputRef = useRef<HTMLInputElement>(null);
-  const heightFeetInputRef = useRef<HTMLInputElement>(null);
-  const heightInchesInputRef = useRef<HTMLInputElement>(null);
   const weightInputRef = useRef<HTMLInputElement>(null);
-  const goalWeightInputRef = useRef<HTMLInputElement>(null);
+  const targetWeightInputRef = useRef<HTMLInputElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const phoneInputRef = useRef<HTMLInputElement>(null);
+  const otpInputRef = useRef<HTMLInputElement>(null);
 
-  // Track furthest reached step so user can navigate directly between pages
-  const [maxReachedStep, setMaxReachedStep] = useState<number>(1);
-  useEffect(() => {
-    setMaxReachedStep((prev) => Math.max(prev, step));
-  }, [step]);
-
-  // Auto-focus and highlight field value upon navigating to each step
-  useEffect(() => {
-    if (!isOpen) return;
-    const timer = setTimeout(() => {
-      if (step === 2) {
-        ageInputRef.current?.focus();
-        ageInputRef.current?.select();
-      } else if (step === 3) {
-        if (unitSystem === 'metric') {
-          heightInputRef.current?.focus();
-          heightInputRef.current?.select();
-        } else {
-          heightFeetInputRef.current?.focus();
-          heightFeetInputRef.current?.select();
-        }
-      } else if (step === 4) {
-        weightInputRef.current?.focus();
-        weightInputRef.current?.select();
-      } else if (step === 5) {
-        goalWeightInputRef.current?.focus();
-        goalWeightInputRef.current?.select();
-      }
-    }, 60);
-    return () => clearTimeout(timer);
-  }, [step, unitSystem, isOpen]);
-
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  // Prepopulate or sync initial data
   const prevIsOpenRef = useRef(false);
-
-  // Manage body scroll lock and step initialization upon open
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = 'hidden';
       if (!prevIsOpenRef.current) {
-        if (
-          initialData &&
-          typeof initialData === 'object' &&
-          !('nativeEvent' in initialData) &&
-          !('target' in initialData) &&
-          ('targetDailyCalories' in initialData || 'weightKg' in initialData || 'heightCm' in initialData || 'age' in initialData)
-        ) {
-          setFormData((prev) => ({
-            ...prev,
-            name: prev.name || '',
-            phoneNumber: prev.phoneNumber || '',
-            phoneCountryCode: prev.phoneCountryCode || '+1',
-            email: prev.email || '',
-            ...initialData,
-          }));
-          if (initialData.heightCm) {
+        setStep(1);
+        setOtpCode('');
+        setOtpError('');
+        setAuthSuccess(false);
+        setCreationStep(0);
+        setTrialSimulationMode('active_trial');
+
+        if (initialData && typeof initialData === 'object') {
+          if (initialData.age && initialData.age >= AGE_RANGE.min && initialData.age <= AGE_RANGE.max) {
+            setAge(initialData.age);
+          }
+          if (initialData.heightCm && initialData.heightCm >= HEIGHT_CM_RANGE.min && initialData.heightCm <= HEIGHT_CM_RANGE.max) {
+            setHeightCm(initialData.heightCm);
             const totalInches = Math.round(initialData.heightCm / 2.54);
             setHeightFeet(Math.floor(totalInches / 12));
             setHeightInches(totalInches % 12);
           }
-          if (initialData.weightKg) {
+          if (initialData.weightKg && initialData.weightKg >= WEIGHT_KG_RANGE.min && initialData.weightKg <= WEIGHT_KG_RANGE.max) {
+            setWeightKg(initialData.weightKg);
             setWeightLbs(Math.round(initialData.weightKg * 2.20462));
           }
-          if (initialData.goalWeightKg) {
-            setGoalWeightLbs(Math.round(initialData.goalWeightKg * 2.20462));
+          if (initialData.name) {
+            setName(initialData.name);
           }
-          if (initialData.targetDailyCalories) {
-            setStep(6);
-          } else {
-            setStep(1);
+          if (initialData.phoneNumber) {
+            setPhoneNumber(initialData.phoneNumber.replace(/\D/g, ''));
           }
-        } else {
-          setStep(1);
+          if (initialData.phoneCountryCode) {
+            setPhoneCountryCode(initialData.phoneCountryCode);
+          }
         }
       }
     } else {
       document.body.style.overflow = '';
     }
     prevIsOpenRef.current = isOpen;
-
     return () => {
       document.body.style.overflow = '';
     };
   }, [isOpen, initialData]);
 
-  // Escape key handler for accessible dialog dismissal
+  // Dynamic Validation for Target Weight:
+  // Weight loss → targetWeight < currentWeight (strictly bounded to max = currentWeight - 1)
+  // Muscle gain → targetWeight > currentWeight (strictly bounded to min = currentWeight + 1)
   useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+    if (goal === 'weight_loss') {
+      const maxAllowed = weightKg - 1;
+      const minSafe = Math.max(35, Math.round(getMinimumSafeWeightKg(heightCm)));
+      setTargetWeightKg((prev) => {
+        if (prev >= weightKg) return Math.max(minSafe, weightKg - 4);
+        if (prev < minSafe) return minSafe;
+        return prev;
+      });
+    } else if (goal === 'muscle_gain') {
+      const minAllowed = weightKg + 1;
+      const maxAllowed = weightKg + 35;
+      setTargetWeightKg((prev) => {
+        if (prev <= weightKg) return Math.min(maxAllowed, weightKg + 4);
+        if (prev > maxAllowed) return maxAllowed;
+        return prev;
+      });
+    }
+  }, [goal, weightKg, heightCm]);
 
-  const handleUnitChange = (newUnit: 'metric' | 'imperial') => {
-    if (newUnit === unitSystem) return;
-    if (newUnit === 'imperial') {
-      const totalInches = Math.round((formData.heightCm || 178) / 2.54);
+  // Sync metric & imperial values
+  const handleUnitSystemChange = (system: 'metric' | 'imperial') => {
+    setUnitSystem(system);
+    if (system === 'metric') {
+      const totalInches = heightFeet * 12 + heightInches;
+      const calculatedCm = Math.round(totalInches * 2.54);
+      setHeightCm(Math.max(HEIGHT_CM_RANGE.min, Math.min(HEIGHT_CM_RANGE.max, calculatedCm)));
+      const calculatedKg = Math.round(weightLbs / 2.20462);
+      setWeightKg(Math.max(WEIGHT_KG_RANGE.min, Math.min(WEIGHT_KG_RANGE.max, calculatedKg)));
+    } else {
+      const totalInches = Math.round(heightCm / 2.54);
       setHeightFeet(Math.floor(totalInches / 12));
       setHeightInches(totalInches % 12);
-      setWeightLbs(Math.round((formData.weightKg || 78) * 2.20462));
-      setGoalWeightLbs(Math.round((formData.goalWeightKg || 73) * 2.20462));
-    } else {
-      const cm = Math.round((heightFeet * 12 + heightInches) * 2.54);
-      const kg = Math.round(weightLbs * 0.453592);
-      const goalKg = Math.round(goalWeightLbs * 0.453592);
-      setFormData((prev) => ({
-        ...prev,
-        heightCm: cm,
-        weightKg: kg,
-        goalWeightKg: goalKg,
-      }));
+      setWeightLbs(Math.round(weightKg * 2.20462));
     }
-    setUnitSystem(newUnit);
   };
 
-  const effectiveHeightCm =
-    unitSystem === 'metric'
-      ? formData.heightCm || 178
-      : Math.round((heightFeet * 12 + heightInches) * 2.54);
+  // Safe input helpers that block non-numeric characters on keydown
+  const handleNumericKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (
+      ['Backspace', 'Delete', 'Tab', 'Escape', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(
+        e.key
+      )
+    ) {
+      return;
+    }
+    // Block any non-digit
+    if (!/^[0-9]$/.test(e.key)) {
+      e.preventDefault();
+    }
+  };
 
-  const effectiveWeightKg =
-    unitSystem === 'metric'
-      ? Math.round(formData.weightKg || 78)
-      : Math.round(weightLbs * 0.453592);
+  // Target weight dynamic boundaries
+  const minSafeTargetKg = Math.max(35, Math.round(getMinimumSafeWeightKg(heightCm)));
+  const maxWeightLossTargetKg = Math.max(minSafeTargetKg, weightKg - 1);
+  const minMuscleGainTargetKg = weightKg + 1;
+  const maxMuscleGainTargetKg = weightKg + 30;
 
-  const effectiveGoalWeightKg =
-    unitSystem === 'metric'
-      ? formData.goalWeightKg || 73
-      : parseFloat((goalWeightLbs * 0.453592).toFixed(1));
+  // Validation Checks
+  const isAgeValid = age >= AGE_RANGE.min && age <= AGE_RANGE.max;
+  const isHeightValid = heightCm >= HEIGHT_CM_RANGE.min && heightCm <= HEIGHT_CM_RANGE.max;
+  const isWeightValid = weightKg >= WEIGHT_KG_RANGE.min && weightKg <= WEIGHT_KG_RANGE.max;
+  const isStep1Valid = isAgeValid && isHeightValid && isWeightValid;
 
-  const sex = formData.sex || 'male';
-  const age = formData.age || 28;
-  const activityLevel = formData.activityLevel || 'lightly_active';
-  const weeklyPounds = formData.weeklyPoundsChange ?? -1;
+  const isTargetWeightValid =
+    goal === 'maintenance'
+      ? true
+      : goal === 'weight_loss'
+      ? targetWeightKg < weightKg && targetWeightKg >= minSafeTargetKg
+      : targetWeightKg > weightKg && targetWeightKg <= maxMuscleGainTargetKg;
 
-  const bmr = calculateMifflinStJeorBMR(sex, effectiveWeightKg, effectiveHeightCm, age);
+  const isStep2Valid = isTargetWeightValid && progressRateKgPerWeek > 0;
+  const isStep3Valid = Boolean(activityLevel);
+  const isStep4Valid = Boolean(servicePlatform);
+
+  const cleanPhone = phoneNumber.replace(/\D/g, '');
+  const isNameValid = name.trim().length >= 2;
+  const isPhoneValid = cleanPhone.length >= 7;
+  const isStep5Valid = isNameValid && isPhoneValid;
+
+  // Real Calculated Nutritional Profile
+  const bmr = calculateMifflinStJeorBMR(sex, weightKg, heightCm, age);
   const tdee = calculateTDEE(bmr, activityLevel);
-  const { targetCalories } = calculateGoalCalories(tdee, weeklyPounds);
+  const bmi = calculateBMI(weightKg, heightCm);
 
-  const currentBmi = calculateBMI(effectiveWeightKg, effectiveHeightCm);
-  const goalBmi = calculateBMI(effectiveGoalWeightKg, effectiveHeightCm);
-  const minSafeWeightKg = getMinimumSafeWeightKg(effectiveHeightCm);
-  const minSafeWeightLbs = Math.round(minSafeWeightKg * 2.20462);
+  // Calculate customized daily calories based on goal and pace
+  const targetCalories =
+    goal === 'maintenance'
+      ? tdee
+      : goal === 'weight_loss'
+      ? Math.max(1200, Math.round(tdee - progressRateKgPerWeek * 1100))
+      : Math.round(tdee + progressRateKgPerWeek * 750);
 
-  const isGoalUnderweight = effectiveGoalWeightKg > 0 && goalBmi < MIN_SAFE_BMI;
-
-  const currentBmiCat = getBmiCategory(currentBmi);
-  const goalBmiCat = getBmiCategory(goalBmi);
-
-  const targetProteinGrams = Math.round(effectiveWeightKg * 1.8);
+  // Protein, Carbs, Fats calculation
+  const targetProteinGrams = Math.round(weightKg * (goal === 'muscle_gain' ? 2.2 : 2.0));
   const targetFatsGrams = Math.round((targetCalories * 0.25) / 9);
   const targetCarbsGrams = Math.max(
     50,
     Math.round((targetCalories - targetProteinGrams * 4 - targetFatsGrams * 9) / 4)
   );
 
-  const weightDeltaKg = Math.abs(effectiveWeightKg - effectiveGoalWeightKg);
-  const weeklyKgChange = Math.abs(weeklyPounds) * 0.453592;
-  const estimatedWeeks = weeklyKgChange > 0 ? Math.ceil(weightDeltaKg / weeklyKgChange) : 0;
-
-  const getAgeMetabolicPhase = (a: number) => {
-    if (a < 25) {
-      return {
-        title: 'Peak Metabolic Elasticity',
-        desc: 'High cellular energy turnover and elevated natural recovery potential.',
-        badge: 'bg-emerald-950/60 text-emerald-300 border-emerald-500/30',
-        iconColor: 'text-emerald-400',
-      };
-    }
-    if (a <= 38) {
-      return {
-        title: 'Prime Metabolic Baseline',
-        desc: 'Optimal physiological window for lean muscle retention and metabolic efficiency.',
-        badge: 'bg-[#18261E] text-[#A8C9B0] border-[#A8C9B0]/40',
-        iconColor: 'text-[#A8C9B0]',
-      };
-    }
-    if (a <= 54) {
-      return {
-        title: 'Lean Mass Preservation Phase',
-        desc: 'Targeted protein threshold protects lean muscle tone and healthy metabolism.',
-        badge: 'bg-purple-950/50 text-purple-200 border-purple-400/35',
-        iconColor: 'text-purple-300',
-      };
-    }
-    return {
-      title: 'Longevity & Vitality Focus',
-      desc: 'Elevated amino acid bioavailability supports joint, bone, and muscular preservation.',
-      badge: 'bg-blue-950/60 text-blue-300 border-blue-500/30',
-      iconColor: 'text-blue-300',
-    };
-  };
-
-  const agePhase = getAgeMetabolicPhase(formData.age || 28);
-  // BMI scale from 15 to 40 for visual marker
-  const bmiBarPercent = Math.min(100, Math.max(0, ((currentBmi - 15) / 25) * 100));
-
-  const validateContact = () => {
-    const errs: Record<string, string> = {};
-    const cleanName = (formData.name || '').trim();
-    if (!cleanName) {
-      errs.name = 'Please enter your name';
-    } else if (!/^[a-zA-Z\s'-]+$/.test(cleanName)) {
-      errs.name = 'Name must only contain letters';
-    } else if (cleanName.length < 2) {
-      errs.name = 'Name must be at least 2 letters';
-    }
-
-    const cleanPhone = (formData.phoneNumber || '').replace(/\D/g, '');
-    if (!cleanPhone) {
-      errs.phoneNumber = 'Please enter your phone number';
-    } else if (cleanPhone.length < 7) {
-      errs.phoneNumber = 'Phone number must have at least 7 digits';
-    } else if (cleanPhone.length > 15) {
-      errs.phoneNumber = 'Phone number cannot exceed 15 digits';
-    }
-
-    setErrors(errs);
-    return Object.keys(errs).length === 0;
-  };
-
-  const cleanPhoneNumber = `${formData.phoneCountryCode || '+1'}${formData.phoneNumber || ''}`.trim().replace(/[^0-9]/g, '');
-  const fullPhoneClean = cleanPhoneNumber;
-  const botDeepLinkUrl = activeProvider.generateDeepLink({
-    phone: cleanPhoneNumber,
-    name: (formData.name || '').trim(),
-  });
-
-  // Step 2 of exact user flow: Telegram Verification Trigger
-  // Opens Telegram bot deep link without calling internal /auth/request-otp endpoint
-  const handleTriggerBotLink = (e?: React.MouseEvent | React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!validateContact()) return;
-
-    // Record calculated bio-metrics to form state
-    setFormData((prev) => ({
-      ...prev,
-      heightCm: effectiveHeightCm,
-      weightKg: effectiveWeightKg,
-      goalWeightKg: effectiveGoalWeightKg,
-      bmr,
-      bmi: currentBmi,
-      maintenanceCalories: tdee,
-      targetDailyCalories: targetCalories,
-      targetProteinGrams,
-    }));
-
-    if (typeof window !== 'undefined') {
-      window.open(botDeepLinkUrl, '_blank', 'noopener,noreferrer');
-    }
-
-    setHasTriggeredBot(true);
-    setStep(9); // Move directly to Step 3: Code Input & Verification
-  };
-
-  const handleSkipToCodeInput = (e?: React.MouseEvent) => {
-    if (e) e.preventDefault();
-    if (!validateContact()) return;
-    setStep(9);
-  };
-
-  // Step 3 of exact user flow: Code Input & Verification
-  // Sends verification request and full onboarding profile data to backend
-  const handleVerifyOtpCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanCode = (otpCode || '').trim();
-    if (cleanCode.length !== 4) {
-      setOtpError('Please enter the 4-digit code received from the bot.');
-      return;
-    }
-
+  // Step 6: Authentication handling
+  const handleVerifyOtp = (codeToVerify?: string) => {
+    const code = (codeToVerify ?? otpCode).trim();
     setIsVerifyingOtp(true);
     setOtpError('');
 
-    const fullPhone = `${formData.phoneCountryCode || '+1'}${(formData.phoneNumber || '').replace(/\D/g, '')}`;
+    setTimeout(() => {
+      // In this system, code 1234 (or any 4-digit code in demo test) succeeds
+      if (code.length === 4) {
+        setIsVerifyingOtp(false);
+        setAuthSuccess(true);
+        // Generate unique token
+        const generatedToken = `${servicePlatform.toUpperCase().slice(0, 2)}-${Math.random()
+          .toString(36)
+          .substring(2, 8)
+          .toUpperCase()}`;
+        setUserToken(generatedToken);
 
-    const fullProfileData = {
-      name: (formData.name || '').trim(),
-      phone: fullPhone,
-      phoneNumber: fullPhone,
-      sex,
-      age,
-      heightCm: effectiveHeightCm,
-      weightKg: effectiveWeightKg,
-      goalWeightKg: effectiveGoalWeightKg,
-      goal: formData.goal,
-      activityLevel,
-      weightLossPace: formData.weightLossPace,
-      targetDailyCalories: targetCalories,
-      dailyGoal: targetCalories,
-      targetProteinGrams,
-      targetProtein: targetProteinGrams,
-      targetCarbsGrams,
-      targetCarbs: targetCarbsGrams,
-      targetFatsGrams,
-      targetFat: targetFatsGrams,
-      bmr,
-      tdee,
-      maintenanceCalories: tdee,
-      bmi: currentBmi,
-    };
-
-    try {
-      // Send verification request and full onboarding profile data to backend
-      let response = await fetch('/api/auth/verify-code', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone: fullPhone,
-          code: cleanCode,
-          profile: fullProfileData,
-        }),
-      });
-
-      // Graceful fallback to other endpoint aliases if required
-      if (!response.ok && response.status === 404) {
-        response = await fetch('/auth/verify-otp', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            phone: fullPhone,
-            code: cleanCode,
-            profile: fullProfileData,
-          }),
-        });
+        // Advance to Step 7 (Account Creation)
+        setTimeout(() => {
+          setStep(7);
+          startAccountCreationPipeline();
+        }, 600);
+      } else {
+        setIsVerifyingOtp(false);
+        setOtpError('Invalid 4-digit code. Please enter the 4 digits sent to your device.');
       }
-
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.message || data.error || 'Invalid verification code. Please check your bot chat.');
-      }
-
-      setIsVerifiedSuccess(true);
-
-      // Step 4 of exact user flow: Account Creation & Welcome complete
-      // Launch user directly into their personalized dashboard with their new token
-      setTimeout(() => {
-        if (data.token && onOpenDashboardWithToken) {
-          onOpenDashboardWithToken(data.token);
-        } else if (onOpenDashboardWithToken) {
-          onOpenDashboardWithToken('user_' + fullPhone.replace(/\D/g, ''));
-        }
-        onClose();
-      }, 600);
-    } catch (err: any) {
-      console.error('OTP Verification Error:', err);
-      setOtpError(err.message || 'Verification failed. Please check your code.');
-    } finally {
-      setIsVerifyingOtp(false);
-    }
+    }, 700);
   };
 
-  const stepTitles = [
-    'Biological Sex',
-    'Your Age',
-    'Your Height',
-    'Current Weight',
-    'Goal Weight',
-    'Activity Level',
-    'Pace of Change',
-    `${activeProvider.name} Setup`,
-    'Code Verification',
-  ];
+  // Step 7: Automated Account Creation Pipeline Animation
+  const startAccountCreationPipeline = () => {
+    setCreationStep(1); // 1. Create User
+    setTimeout(() => {
+      setCreationStep(2); // 2. Create Profile
+      setTimeout(() => {
+        setCreationStep(3); // 3. Create Platform Connection
+        setTimeout(() => {
+          setCreationStep(4); // 4. Start 5-Day Trial
+          setTimeout(() => {
+            setCreationStep(5); // Complete
+            setTimeout(() => {
+              setStep(8); // Proceed to Trial view
+            }, 600);
+          }, 650);
+        }, 650);
+      }, 650);
+    }, 650);
+  };
+
+  // Deep Link Launchers
+  const openPlatformAuthLink = () => {
+    const fullNumber = `${phoneCountryCode}${cleanPhone}`;
+    if (servicePlatform === 'whatsapp') {
+      const msg = encodeURIComponent(
+        `Hi! I'm ${name.trim() || 'there'}. I want to verify my Fitbymacro account and receive my 4-digit code.`
+      );
+      window.open(`https://wa.me/19863056931?text=${msg}`, '_blank');
+    } else {
+      window.open(`https://t.me/fitbymacro_bot?start=auth_${encodeURIComponent(fullNumber)}`, '_blank');
+    }
+  };
 
   if (!isOpen) return null;
 
   return (
     <div
-      id="onboarding-modal-backdrop"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          onClose();
-        }
-      }}
-      className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 bg-[#000000]/85 backdrop-blur-xl animate-fade-in overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-sm overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
     >
-      <div
-        id="onboarding-modal-card"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Fitbymacro Setup Questionnaire"
-        className="bg-[#0B120E]/95 sm:bg-[#0E1612]/95 text-white w-full max-w-xl rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.8),0_0_30px_rgba(168,201,176,0.08)] border border-[#A8C9B0]/20 overflow-hidden relative my-auto max-h-[94dvh] flex flex-col z-10 backdrop-blur-2xl"
-      >
-        {/* Top Header */}
-        <div className="bg-[#070D09]/90 px-4 sm:px-6 py-3.5 border-b border-[#A8C9B0]/20 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
+      <div className="bg-white border border-[#1B3E09]/10 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[94vh] transition-all">
+        {/* ========================================================= */}
+        {/* TOP BAR: BRAND LOGO + PROGRESS INDICATOR + CLOSE BUTTON   */}
+        {/* ========================================================= */}
+        <div className="px-4 sm:px-6 py-3.5 border-b border-[#1B3E09]/[0.08] flex items-center justify-between bg-white shrink-0">
+          <div className="flex items-center gap-2">
             <BrandLogo size="xs" showGlow={false} />
-            <div className="flex flex-col">
-              <span className="text-xs font-black tracking-tight text-white flex items-center gap-1.5">
-                <span>Fitbymacro Setup</span>
-                <span className="text-[10px] text-[#A8C9B0] font-mono font-normal">v2.5</span>
-              </span>
-              <span className="text-[11px] font-medium text-[#A8C9B0]/80">
-                {step <= 7
-                  ? `Questionnaire: Step ${step} of 7 • ${stepTitles[step - 1]}`
-                  : step === 8
-                  ? `Step 1 of 2: ${activeProvider.triggerTitle}`
-                  : `Step 2 of 2: ${activeProvider.verificationHeader}`}
-              </span>
-            </div>
+            <span className="font-black text-xs sm:text-sm tracking-wider uppercase text-[#1B3E09]">
+              FITBYMACRO
+            </span>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EBF3EC] text-[#1B3E09] border border-[#1B3E09]/10">
+              {step <= 5 ? `Step ${step} of 5` : step === 6 ? 'Authentication' : step === 7 ? 'Creating Account' : '5-Day Trial'}
+            </span>
           </div>
 
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 flex items-center justify-center text-[#A8C9B0] hover:text-white transition-all cursor-pointer border border-[#A8C9B0]/30"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Interactive & Accessible Step Progress Bar */}
-        <div
-          className="grid grid-cols-9 gap-1.5 p-2 bg-[#060A08] border-b border-[#A8C9B0]/15 shrink-0"
-          role="tablist"
-          aria-label="Onboarding setup steps"
-        >
-          {stepTitles.map((title, idx) => {
-            const stepNum = idx + 1;
-            const isCompleted = step > stepNum;
-            const isCurrent = step === stepNum;
-            const isClickable = stepNum <= maxReachedStep;
-
-            return (
+          <div className="flex items-center gap-2">
+            {step < 7 && (
               <button
-                key={idx}
                 type="button"
-                disabled={!isClickable}
-                onClick={() => {
-                  if (isClickable) setStep(stepNum);
-                }}
-                title={`Step ${stepNum}: ${title}`}
-                aria-label={`Step ${stepNum}: ${title}${isCurrent ? ' (Current)' : isCompleted ? ' (Completed)' : ''}`}
-                aria-current={isCurrent ? 'step' : undefined}
-                className={`h-2 rounded-full transition-all duration-200 outline-none ${
-                  !isClickable ? 'cursor-not-allowed opacity-30' : 'cursor-pointer'
-                } ${
-                  isCurrent
-                    ? 'bg-[#A8C9B0] ring-2 ring-[#A8C9B0]/50 shadow-[0_0_8px_rgba(168,201,176,0.8)]'
-                    : isCompleted
-                    ? 'bg-[#A8C9B0]/70 hover:bg-[#A8C9B0]'
-                    : 'bg-white/10 hover:bg-white/20'
-                }`}
-              />
-            );
-          })}
+                onClick={onClose}
+                className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-[#1B3E09]/60 hover:text-[#1B3E09] hover:bg-[#1B3E09]/5 flex items-center justify-center cursor-pointer transition-all active:scale-95"
+                title="Close"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Body Content */}
-        <div className="p-5 sm:p-7 overflow-y-auto flex-1 overscroll-contain space-y-6">
-          {/* STEP 1 to 7 remain standard questionnaire steps */}
+        {/* Visual Progress Bar (Steps 1-8) */}
+        <div className="w-full bg-[#EBF3EC]/60 h-1.5 shrink-0">
+          <div
+            className="bg-[#1B3E09] h-full transition-all duration-500 ease-out"
+            style={{ width: `${(step / 8) * 100}%` }}
+          />
+        </div>
+
+        {/* ========================================================= */}
+        {/* SCROLLABLE STEP BODY                                      */}
+        {/* ========================================================= */}
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-5 text-[#1B3E09]">
+          {/* ========================================================= */}
+          {/* STEP 1: PERSONAL DETAILS                                  */}
+          {/* ========================================================= */}
           {step === 1 && (
-            <div className="space-y-6 animate-fade-in">
-              <div>
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#A8C9B0] mb-2.5">
-                  <Sparkles className="w-3.5 h-3.5 text-[#A8C9B0]" />
-                  <span>Clinical Bio-Energetics</span>
+            <div className="space-y-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-xl sm:text-2xl font-black tracking-tight text-[#1B3E09]">
+                    Personal Details
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#1B3E09]/70 mt-0.5">
+                    Enter your age, height, and current weight for metabolic calibration.
+                  </p>
                 </div>
-                <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight leading-snug">
-                  What is your biological sex?
-                </h3>
+
+                {/* Metric / Imperial toggle */}
+                <div className="inline-flex p-0.5 bg-[#F4F7F4] rounded-xl border border-[#1B3E09]/[0.08] text-xs font-bold shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleUnitSystemChange('metric')}
+                    className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                      unitSystem === 'metric' ? 'bg-[#1B3E09] text-white shadow-2xs' : 'text-[#1B3E09]/60'
+                    }`}
+                  >
+                    Metric (cm/kg)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleUnitSystemChange('imperial')}
+                    className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                      unitSystem === 'imperial' ? 'bg-[#1B3E09] text-white shadow-2xs' : 'text-[#1B3E09]/60'
+                    }`}
+                  >
+                    Imperial (ft/lbs)
+                  </button>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setFormData((prev) => ({ ...prev, sex: 'male' }))}
-                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between ${
-                    formData.sex === 'male'
-                      ? 'bg-[#18261E] border-[#A8C9B0] text-white ring-1 ring-[#A8C9B0]/40'
-                      : 'bg-[#111A14]/70 border-[#A8C9B0]/20 text-white/90'
-                  }`}
-                >
-                  <div>
-                    <div className="text-base font-black">Male</div>
-                    <div className="text-xs text-[#A8C9B0]">Mifflin St. Jeor (+5 kcal)</div>
-                  </div>
-                  {formData.sex === 'male' && <CheckCircle2 className="w-4 h-4 text-[#A8C9B0]" />}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setFormData((prev) => ({ ...prev, sex: 'female' }))}
-                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between ${
-                    formData.sex === 'female'
-                      ? 'bg-[#18261E] border-[#A8C9B0] text-white ring-1 ring-[#A8C9B0]/40'
-                      : 'bg-[#111A14]/70 border-[#A8C9B0]/20 text-white/90'
-                  }`}
-                >
-                  <div>
-                    <div className="text-base font-black">Female</div>
-                    <div className="text-xs text-[#A8C9B0]">Mifflin St. Jeor (-161 kcal)</div>
-                  </div>
-                  {formData.sex === 'female' && <CheckCircle2 className="w-4 h-4 text-[#A8C9B0]" />}
-                </button>
-              </div>
-
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setStep(2)}
-                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] hover:bg-[#bde2c6] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md active:scale-[0.99]"
-                >
-                  <span>Continue to Age</span>
-                  <ArrowRight className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 2: Age */}
-          {step === 2 && (
-            <div className="space-y-6 animate-fade-in">
-              <div className="flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1.5 cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-white/5"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>Back</span>
-                </button>
-                <span className="text-[11px] font-mono text-[#A8C9B0]/60">Step 2 of 7</span>
-              </div>
-
+              {/* Sex selection for Mifflin-St Jeor formula */}
               <div>
-                <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">How old are you?</h3>
-                <p className="text-xs text-[#A8C9B0]/70 mt-1">Directly type your age</p>
+                <label className="text-xs font-bold uppercase tracking-wider text-[#1B3E09]/70 block mb-1.5">
+                  Biological Profile
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSex('male')}
+                    className={`py-2 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-all flex items-center justify-center gap-2 ${
+                      sex === 'male'
+                        ? 'bg-[#1B3E09] text-white border-[#1B3E09] shadow-xs'
+                        : 'bg-[#F9FBF9] text-[#1B3E09] border-[#1B3E09]/10 hover:bg-[#EBF3EC]'
+                    }`}
+                  >
+                    <span>Male</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSex('female')}
+                    className={`py-2 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-all flex items-center justify-center gap-2 ${
+                      sex === 'female'
+                        ? 'bg-[#1B3E09] text-white border-[#1B3E09] shadow-xs'
+                        : 'bg-[#F9FBF9] text-[#1B3E09] border-[#1B3E09]/10 hover:bg-[#EBF3EC]'
+                    }`}
+                  >
+                    <span>Female</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="p-8 rounded-3xl bg-[#111A14]/90 border border-[#A8C9B0]/20 text-center space-y-6">
-                <div className="flex items-center justify-center gap-3">
+              {/* Age Input (Numeric only, bounded 14-100) */}
+              <div className="bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-2xl p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="input-age" className="text-xs font-bold uppercase tracking-wider text-[#1B3E09]/80">
+                    Age (Years)
+                  </label>
+                  <span className="text-[11px] font-semibold text-[#1B3E09]/60">
+                    Range: 14 – 100
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAge((a) => Math.max(AGE_RANGE.min, a - 1))}
+                    disabled={age <= AGE_RANGE.min}
+                    className="w-10 h-10 min-w-[40px] rounded-xl border border-[#1B3E09]/15 bg-white text-[#1B3E09] hover:bg-[#EBF3EC] disabled:opacity-30 flex items-center justify-center font-bold text-lg cursor-pointer"
+                    aria-label="Decrease age"
+                  >
+                    –
+                  </button>
                   <input
+                    id="input-age"
                     ref={ageInputRef}
                     type="number"
                     inputMode="numeric"
-                    pattern="[0-9]*"
-                    min={16}
-                    max={99}
-                    value={formData.age || ''}
-                    autoFocus
-                    onFocus={(e) => e.target.select()}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        setStep(3);
+                    min={AGE_RANGE.min}
+                    max={AGE_RANGE.max}
+                    value={age || ''}
+                    onKeyDown={handleNumericKeyDown}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      if (isNaN(val)) {
+                        setAge(0);
+                      } else {
+                        // Clamp to maximum 100
+                        setAge(Math.min(AGE_RANGE.max, val));
                       }
                     }}
-                    onChange={(e) => {
-                      const val = e.target.value === '' ? 0 : parseInt(e.target.value, 10);
-                      setFormData((prev) => ({ ...prev, age: isNaN(val) ? 0 : val }));
-                    }}
-                    onBlur={() => {
-                      setFormData((prev) => ({
-                        ...prev,
-                        age: Math.max(16, Math.min(99, prev.age || 28)),
-                      }));
-                    }}
-                    className="text-6xl sm:text-7xl font-black text-white font-mono tracking-tight text-center bg-[#070D09]/80 border-2 border-[#A8C9B0]/30 focus:border-[#A8C9B0] focus:ring-4 focus:ring-[#A8C9B0]/20 rounded-2xl w-36 sm:w-44 py-3 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                    aria-label="Age in years"
+                    className="flex-1 py-2 px-3 rounded-xl border border-[#1B3E09]/15 bg-white font-mono text-center font-black text-lg text-[#1B3E09] focus:outline-hidden focus:border-[#1B3E09]"
                   />
-                  <span className="text-2xl font-bold text-[#A8C9B0]">years</span>
-                </div>
-
-                <div className="flex items-center justify-center flex-wrap gap-2 pt-1">
-                  {[20, 25, 30, 35, 40, 50].map((presetAge) => (
-                    <button
-                      key={presetAge}
-                      type="button"
-                      onClick={() => setFormData((prev) => ({ ...prev, age: presetAge }))}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${
-                        formData.age === presetAge
-                          ? 'bg-[#A8C9B0] text-[#0A0F0D]'
-                          : 'bg-white/5 text-[#A8C9B0] hover:bg-white/10 hover:text-white border border-[#A8C9B0]/15'
-                      }`}
-                    >
-                      {presetAge}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setStep(3)}
-                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] hover:bg-[#bde2c6] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md active:scale-[0.99]"
-                >
-                  <span>Continue to Height</span>
-                  <ArrowRight className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 3: Height */}
-          {step === 3 && (
-            <div className="space-y-6 animate-fade-in">
-              <div className="flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setStep(2)}
-                  className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1.5 cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-white/5"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>Back</span>
-                </button>
-
-                {/* Unit Switcher */}
-                <div className="flex items-center bg-[#070D09] p-1 rounded-xl border border-[#A8C9B0]/25 text-xs font-bold">
                   <button
                     type="button"
-                    onClick={() => handleUnitChange('metric')}
-                    className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                      unitSystem === 'metric' ? 'bg-[#A8C9B0] text-[#0A0F0D] font-black' : 'text-[#A8C9B0]'
-                    }`}
+                    onClick={() => setAge((a) => Math.min(AGE_RANGE.max, a + 1))}
+                    disabled={age >= AGE_RANGE.max}
+                    className="w-10 h-10 min-w-[40px] rounded-xl border border-[#1B3E09]/15 bg-white text-[#1B3E09] hover:bg-[#EBF3EC] disabled:opacity-30 flex items-center justify-center font-bold text-lg cursor-pointer"
+                    aria-label="Increase age"
                   >
-                    cm
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleUnitChange('imperial')}
-                    className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                      unitSystem === 'imperial' ? 'bg-[#A8C9B0] text-[#0A0F0D] font-black' : 'text-[#A8C9B0]'
-                    }`}
-                  >
-                    ft / in
+                    +
                   </button>
                 </div>
               </div>
 
-              <div>
-                <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">What is your height?</h3>
-                <p className="text-xs text-[#A8C9B0]/70 mt-1">Directly type your height</p>
-              </div>
+              {/* Height Input (Numeric only, bounded 100-250 cm / 3'4" - 8'2") */}
+              <div className="bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-2xl p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="input-height" className="text-xs font-bold uppercase tracking-wider text-[#1B3E09]/80">
+                    Height {unitSystem === 'metric' ? '(cm)' : '(ft / in)'}
+                  </label>
+                  <span className="text-[11px] font-semibold text-[#1B3E09]/60">
+                    {unitSystem === 'metric' ? 'Range: 100 – 250 cm' : 'Range: 3 ft 4 in – 8 ft 2 in'}
+                  </span>
+                </div>
 
-              <div className="p-8 rounded-3xl bg-[#111A14]/90 border border-[#A8C9B0]/20 text-center space-y-6">
                 {unitSystem === 'metric' ? (
-                  <>
-                    <div className="flex items-center justify-center gap-3">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setHeightCm((h) => Math.max(HEIGHT_CM_RANGE.min, h - 1))}
+                      disabled={heightCm <= HEIGHT_CM_RANGE.min}
+                      className="w-10 h-10 min-w-[40px] rounded-xl border border-[#1B3E09]/15 bg-white text-[#1B3E09] hover:bg-[#EBF3EC] disabled:opacity-30 flex items-center justify-center font-bold text-lg cursor-pointer"
+                      aria-label="Decrease height"
+                    >
+                      –
+                    </button>
+                    <input
+                      id="input-height"
+                      ref={heightInputRef}
+                      type="number"
+                      inputMode="numeric"
+                      min={HEIGHT_CM_RANGE.min}
+                      max={HEIGHT_CM_RANGE.max}
+                      value={heightCm || ''}
+                      onKeyDown={handleNumericKeyDown}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10);
+                        if (isNaN(val)) {
+                          setHeightCm(0);
+                        } else {
+                          setHeightCm(Math.min(HEIGHT_CM_RANGE.max, val));
+                        }
+                      }}
+                      className="flex-1 py-2 px-3 rounded-xl border border-[#1B3E09]/15 bg-white font-mono text-center font-black text-lg text-[#1B3E09] focus:outline-hidden focus:border-[#1B3E09]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setHeightCm((h) => Math.min(HEIGHT_CM_RANGE.max, h + 1))}
+                      disabled={heightCm >= HEIGHT_CM_RANGE.max}
+                      className="w-10 h-10 min-w-[40px] rounded-xl border border-[#1B3E09]/15 bg-white text-[#1B3E09] hover:bg-[#EBF3EC] disabled:opacity-30 flex items-center justify-center font-bold text-lg cursor-pointer"
+                      aria-label="Increase height"
+                    >
+                      +
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-[#1B3E09]/70 shrink-0">Feet</span>
                       <input
-                        ref={heightInputRef}
                         type="number"
                         inputMode="numeric"
-                        pattern="[0-9]*"
-                        min={120}
-                        max={230}
-                        value={effectiveHeightCm || ''}
-                        autoFocus
-                        onFocus={(e) => e.target.select()}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            setStep(4);
-                          }
-                        }}
+                        min={3}
+                        max={8}
+                        value={heightFeet || ''}
+                        onKeyDown={handleNumericKeyDown}
                         onChange={(e) => {
-                          const val = e.target.value === '' ? 0 : parseInt(e.target.value, 10);
-                          setFormData((prev) => ({ ...prev, heightCm: isNaN(val) ? 0 : val }));
+                          const val = parseInt(e.target.value, 10) || 0;
+                          setHeightFeet(Math.max(3, Math.min(8, val)));
+                          const totalInches = Math.max(3, Math.min(8, val)) * 12 + heightInches;
+                          setHeightCm(Math.round(totalInches * 2.54));
                         }}
-                        onBlur={() => {
-                          setFormData((prev) => ({
-                            ...prev,
-                            heightCm: Math.max(120, Math.min(230, prev.heightCm || 178)),
-                          }));
-                        }}
-                        className="text-6xl sm:text-7xl font-black text-white font-mono tracking-tight text-center bg-[#070D09]/80 border-2 border-[#A8C9B0]/30 focus:border-[#A8C9B0] focus:ring-4 focus:ring-[#A8C9B0]/20 rounded-2xl w-40 sm:w-48 py-3 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                        aria-label="Height in centimeters"
+                        className="w-full py-2 px-3 rounded-xl border border-[#1B3E09]/15 bg-white font-mono text-center font-bold text-base text-[#1B3E09]"
                       />
-                      <span className="text-2xl font-bold text-[#A8C9B0]">cm</span>
                     </div>
-
-                    <div className="text-xs font-semibold text-[#A8C9B0]/60">
-                      (~{Math.floor(Math.round((effectiveHeightCm || 178) / 2.54) / 12)} ft {Math.round((effectiveHeightCm || 178) / 2.54) % 12} in)
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-[#1B3E09]/70 shrink-0">Inches</span>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        max={11}
+                        value={heightInches || ''}
+                        onKeyDown={handleNumericKeyDown}
+                        onChange={(e) => {
+                          const val = parseInt(e.target.value, 10) || 0;
+                          const clampedInches = Math.max(0, Math.min(11, val));
+                          setHeightInches(clampedInches);
+                          const totalInches = heightFeet * 12 + clampedInches;
+                          setHeightCm(Math.round(totalInches * 2.54));
+                        }}
+                        className="w-full py-2 px-3 rounded-xl border border-[#1B3E09]/15 bg-white font-mono text-center font-bold text-base text-[#1B3E09]"
+                      />
                     </div>
-
-                    <div className="flex items-center justify-center flex-wrap gap-2 pt-1">
-                      {[165, 170, 175, 180, 185].map((presetCm) => (
-                        <button
-                          key={presetCm}
-                          type="button"
-                          onClick={() => setFormData((prev) => ({ ...prev, heightCm: presetCm }))}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${
-                            effectiveHeightCm === presetCm
-                              ? 'bg-[#A8C9B0] text-[#0A0F0D]'
-                              : 'bg-white/5 text-[#A8C9B0] hover:bg-white/10 hover:text-white border border-[#A8C9B0]/15'
-                          }`}
-                        >
-                          {presetCm} cm
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="flex items-center justify-center gap-4 sm:gap-6 py-2">
-                      <div className="flex items-center gap-2">
-                        <input
-                          ref={heightFeetInputRef}
-                          type="number"
-                          inputMode="numeric"
-                          pattern="[0-9]*"
-                          min={4}
-                          max={7}
-                          value={heightFeet || ''}
-                          autoFocus
-                          onFocus={(e) => e.target.select()}
-                          onChange={(e) => {
-                            const val = parseInt(e.target.value, 10);
-                            if (!isNaN(val)) {
-                              setHeightFeet(val);
-                              if (val >= 4 && val <= 7) {
-                                heightInchesInputRef.current?.focus();
-                                heightInchesInputRef.current?.select();
-                              }
-                            }
-                          }}
-                          onBlur={() => setHeightFeet((f) => Math.max(4, Math.min(7, f || 5)))}
-                          className="w-24 sm:w-28 text-center font-mono font-black text-5xl sm:text-6xl text-white bg-[#070D09]/80 border-2 border-[#A8C9B0]/30 focus:border-[#A8C9B0] focus:ring-4 focus:ring-[#A8C9B0]/20 rounded-2xl py-3 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                          aria-label="Feet"
-                        />
-                        <span className="text-xl font-bold text-[#A8C9B0]">ft</span>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <input
-                          ref={heightInchesInputRef}
-                          type="number"
-                          inputMode="numeric"
-                          pattern="[0-9]*"
-                          min={0}
-                          max={11}
-                          value={heightInches !== undefined && heightInches !== null && !isNaN(heightInches) ? heightInches : ''}
-                          onFocus={(e) => e.target.select()}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              setStep(4);
-                            }
-                          }}
-                          onChange={(e) => {
-                            const val = parseInt(e.target.value, 10);
-                            if (!isNaN(val)) setHeightInches(val);
-                          }}
-                          onBlur={() => setHeightInches((i) => Math.max(0, Math.min(11, i || 0)))}
-                          className="w-24 sm:w-28 text-center font-mono font-black text-5xl sm:text-6xl text-white bg-[#070D09]/80 border-2 border-[#A8C9B0]/30 focus:border-[#A8C9B0] focus:ring-4 focus:ring-[#A8C9B0]/20 rounded-2xl py-3 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                          aria-label="Inches"
-                        />
-                        <span className="text-xl font-bold text-[#A8C9B0]">in</span>
-                      </div>
-                    </div>
-                    <div className="text-xs font-semibold text-[#A8C9B0]/60">
-                      (~{effectiveHeightCm} cm)
-                    </div>
-                  </>
+                  </div>
                 )}
               </div>
 
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setStep(4)}
-                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] hover:bg-[#bde2c6] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md active:scale-[0.99]"
-                >
-                  <span>Continue to Weight</span>
-                  <ArrowRight className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 4: Current Weight */}
-          {step === 4 && (
-            <div className="space-y-6 animate-fade-in">
-              <div className="flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setStep(3)}
-                  className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1.5 cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-white/5"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>Back</span>
-                </button>
-
-                {/* Unit Switcher */}
-                <div className="flex items-center bg-[#070D09] p-1 rounded-xl border border-[#A8C9B0]/25 text-xs font-bold">
-                  <button
-                    type="button"
-                    onClick={() => handleUnitChange('metric')}
-                    className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                      unitSystem === 'metric' ? 'bg-[#A8C9B0] text-[#0A0F0D] font-black' : 'text-[#A8C9B0]'
-                    }`}
-                  >
-                    kg
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleUnitChange('imperial')}
-                    className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                      unitSystem === 'imperial' ? 'bg-[#A8C9B0] text-[#0A0F0D] font-black' : 'text-[#A8C9B0]'
-                    }`}
-                  >
-                    lbs
-                  </button>
+              {/* Current Weight Input (Numeric only, bounded 35-300 kg / 77-660 lbs) */}
+              <div className="bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-2xl p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="input-weight" className="text-xs font-bold uppercase tracking-wider text-[#1B3E09]/80">
+                    Current Weight {unitSystem === 'metric' ? '(kg)' : '(lbs)'}
+                  </label>
+                  <span className="text-[11px] font-semibold text-[#1B3E09]/60">
+                    {unitSystem === 'metric' ? 'Range: 35 – 300 kg' : 'Range: 77 – 660 lbs'}
+                  </span>
                 </div>
-              </div>
 
-              <div>
-                <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">What is your current weight?</h3>
-                <p className="text-xs text-[#A8C9B0]/70 mt-1">Directly type your weight</p>
-              </div>
-
-              <div className="p-8 rounded-3xl bg-[#111A14]/90 border border-[#A8C9B0]/20 text-center space-y-6">
-                <div className="flex items-center justify-center gap-3">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (unitSystem === 'metric') {
+                        setWeightKg((w) => Math.max(WEIGHT_KG_RANGE.min, w - 1));
+                        setWeightLbs(Math.round((weightKg - 1) * 2.20462));
+                      } else {
+                        setWeightLbs((w) => Math.max(77, w - 1));
+                        setWeightKg(Math.round((weightLbs - 1) / 2.20462));
+                      }
+                    }}
+                    disabled={unitSystem === 'metric' ? weightKg <= WEIGHT_KG_RANGE.min : weightLbs <= 77}
+                    className="w-10 h-10 min-w-[40px] rounded-xl border border-[#1B3E09]/15 bg-white text-[#1B3E09] hover:bg-[#EBF3EC] disabled:opacity-30 flex items-center justify-center font-bold text-lg cursor-pointer"
+                    aria-label="Decrease weight"
+                  >
+                    –
+                  </button>
                   <input
+                    id="input-weight"
                     ref={weightInputRef}
                     type="number"
                     inputMode="numeric"
-                    pattern="[0-9]*"
-                    min={unitSystem === 'metric' ? 35 : 80}
-                    max={unitSystem === 'metric' ? 250 : 550}
-                    value={unitSystem === 'metric' ? (formData.weightKg || '') : (weightLbs || '')}
-                    autoFocus
-                    onFocus={(e) => e.target.select()}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        setStep(5);
-                      }
-                    }}
+                    min={unitSystem === 'metric' ? WEIGHT_KG_RANGE.min : 77}
+                    max={unitSystem === 'metric' ? WEIGHT_KG_RANGE.max : 660}
+                    value={unitSystem === 'metric' ? weightKg || '' : weightLbs || ''}
+                    onKeyDown={handleNumericKeyDown}
                     onChange={(e) => {
-                      const val = e.target.value === '' ? 0 : parseInt(e.target.value, 10);
-                      if (unitSystem === 'metric') {
-                        setFormData((prev) => ({ ...prev, weightKg: isNaN(val) ? 0 : val }));
+                      const val = parseInt(e.target.value, 10);
+                      if (isNaN(val)) {
+                        if (unitSystem === 'metric') setWeightKg(0);
+                        else setWeightLbs(0);
                       } else {
-                        setWeightLbs(isNaN(val) ? 0 : val);
+                        if (unitSystem === 'metric') {
+                          const clamped = Math.min(WEIGHT_KG_RANGE.max, val);
+                          setWeightKg(clamped);
+                          setWeightLbs(Math.round(clamped * 2.20462));
+                        } else {
+                          const clamped = Math.min(660, val);
+                          setWeightLbs(clamped);
+                          setWeightKg(Math.round(clamped / 2.20462));
+                        }
                       }
                     }}
-                    onBlur={() => {
-                      if (unitSystem === 'metric') {
-                        setFormData((prev) => ({
-                          ...prev,
-                          weightKg: Math.max(35, Math.min(250, prev.weightKg || 78)),
-                        }));
-                      } else {
-                        setWeightLbs((w) => Math.max(80, Math.min(550, w || 172)));
-                      }
-                    }}
-                    className="text-6xl sm:text-7xl font-black text-white font-mono tracking-tight text-center bg-[#070D09]/80 border-2 border-[#A8C9B0]/30 focus:border-[#A8C9B0] focus:ring-4 focus:ring-[#A8C9B0]/20 rounded-2xl w-40 sm:w-52 py-3 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                    aria-label={`Weight in ${unitSystem === 'metric' ? 'kg' : 'lbs'}`}
+                    className="flex-1 py-2 px-3 rounded-xl border border-[#1B3E09]/15 bg-white font-mono text-center font-black text-lg text-[#1B3E09] focus:outline-hidden focus:border-[#1B3E09]"
                   />
-                  <span className="text-2xl font-bold text-[#A8C9B0]">
-                    {unitSystem === 'metric' ? 'kg' : 'lbs'}
-                  </span>
-                </div>
-
-                <div className="text-xs font-semibold text-[#A8C9B0]/60">
-                  {unitSystem === 'metric'
-                    ? `(~${Math.round((formData.weightKg || 78) * 2.20462)} lbs)`
-                    : `(~${Math.round((weightLbs || 172) * 0.453592)} kg)`}
-                </div>
-
-                {/* Clean, minimalist BMI indicator */}
-                <div className="pt-1 flex items-center justify-center gap-2 text-xs font-semibold text-[#A8C9B0]">
-                  <span>BMI: <strong className="text-white font-mono">{currentBmi}</strong></span>
-                  <span>•</span>
-                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${currentBmiCat.badgeClass}`}>
-                    {currentBmiCat.label}
-                  </span>
-                </div>
-              </div>
-
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setStep(5)}
-                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] hover:bg-[#bde2c6] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md active:scale-[0.99]"
-                >
-                  <span>Continue to Goal Weight</span>
-                  <ArrowRight className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 5: Goal Weight */}
-          {step === 5 && (
-            <div className="space-y-6 animate-fade-in">
-              <div className="flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setStep(4)}
-                  className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1.5 cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-white/5"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>Back</span>
-                </button>
-
-                {/* Unit Switcher */}
-                <div className="flex items-center bg-[#070D09] p-1 rounded-xl border border-[#A8C9B0]/25 text-xs font-bold">
                   <button
                     type="button"
-                    onClick={() => handleUnitChange('metric')}
-                    className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                      unitSystem === 'metric' ? 'bg-[#A8C9B0] text-[#0A0F0D] font-black' : 'text-[#A8C9B0]'
-                    }`}
-                  >
-                    kg
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleUnitChange('imperial')}
-                    className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                      unitSystem === 'imperial' ? 'bg-[#A8C9B0] text-[#0A0F0D] font-black' : 'text-[#A8C9B0]'
-                    }`}
-                  >
-                    lbs
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">What is your goal weight?</h3>
-                <p className="text-xs text-[#A8C9B0]/70 mt-1">Directly type your target weight</p>
-              </div>
-
-              <div className="p-8 rounded-3xl bg-[#111A14]/90 border border-[#A8C9B0]/20 text-center space-y-6">
-                <div className="flex items-center justify-center gap-3">
-                  <input
-                    ref={goalWeightInputRef}
-                    type="number"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    min={unitSystem === 'metric' ? 35 : 75}
-                    max={unitSystem === 'metric' ? 250 : 550}
-                    value={unitSystem === 'metric' ? (formData.goalWeightKg || '') : (goalWeightLbs || '')}
-                    autoFocus
-                    onFocus={(e) => e.target.select()}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        setStep(6);
-                      }
-                    }}
-                    onChange={(e) => {
-                      const val = e.target.value === '' ? 0 : parseInt(e.target.value, 10);
+                    onClick={() => {
                       if (unitSystem === 'metric') {
-                        setFormData((prev) => ({ ...prev, goalWeightKg: isNaN(val) ? 0 : val }));
+                        setWeightKg((w) => Math.min(WEIGHT_KG_RANGE.max, w + 1));
+                        setWeightLbs(Math.round((weightKg + 1) * 2.20462));
                       } else {
-                        setGoalWeightLbs(isNaN(val) ? 0 : val);
+                        setWeightLbs((w) => Math.min(660, w + 1));
+                        setWeightKg(Math.round((weightLbs + 1) / 2.20462));
                       }
                     }}
-                    onBlur={() => {
-                      if (unitSystem === 'metric') {
-                        setFormData((prev) => ({
-                          ...prev,
-                          goalWeightKg: Math.max(35, Math.min(250, prev.goalWeightKg || 73)),
-                        }));
-                      } else {
-                        setGoalWeightLbs((w) => Math.max(75, Math.min(550, w || 161)));
-                      }
-                    }}
-                    className="text-6xl sm:text-7xl font-black text-white font-mono tracking-tight text-center bg-[#070D09]/80 border-2 border-[#A8C9B0]/30 focus:border-[#A8C9B0] focus:ring-4 focus:ring-[#A8C9B0]/20 rounded-2xl w-40 sm:w-52 py-3 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                    aria-label={`Target goal weight in ${unitSystem === 'metric' ? 'kg' : 'lbs'}`}
-                  />
-                  <span className="text-2xl font-bold text-[#A8C9B0]">
-                    {unitSystem === 'metric' ? 'kg' : 'lbs'}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-center gap-2 text-xs font-semibold text-[#A8C9B0]">
-                  <span>Target Change:</span>
-                  <span className="font-bold text-white font-mono">
-                    {effectiveGoalWeightKg < effectiveWeightKg
-                      ? `-${weightDeltaKg.toFixed(1)} kg (-${Math.round(weightDeltaKg * 2.20462)} lbs)`
-                      : effectiveGoalWeightKg > effectiveWeightKg
-                      ? `+${weightDeltaKg.toFixed(1)} kg (+${Math.round(weightDeltaKg * 2.20462)} lbs)`
-                      : 'Maintain current weight'}
-                  </span>
-                </div>
-
-                {isGoalUnderweight && (
-                  <div className="p-3 rounded-2xl bg-amber-950/70 border border-amber-500/40 text-amber-200 text-xs flex items-center justify-center gap-2 text-center">
-                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span>Lowest safe weight for your height is {minSafeWeightKg} kg ({minSafeWeightLbs} lbs) based on WHO BMI 18.5</span>
-                  </div>
-                )}
-              </div>
-
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setStep(6)}
-                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] hover:bg-[#bde2c6] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md active:scale-[0.99]"
-                >
-                  <span>Continue to Activity</span>
-                  <ArrowRight className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 6: Activity Level */}
-          {step === 6 && (
-            <div className="space-y-5 animate-fade-in">
-              <div className="flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setStep(5)}
-                  className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1.5 cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-white/5"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>Back</span>
-                </button>
-                <span className="text-[11px] font-mono text-[#A8C9B0]/60">Step 6 of 7</span>
-              </div>
-
-              <div>
-                <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">Daily activity level?</h3>
-                <p className="text-xs text-[#A8C9B0]/70 mt-1">
-                  Select your typical routine to calculate your total daily energy expenditure (~{bmr} kcal BMR).
-                </p>
-              </div>
-
-              <div className="space-y-2.5">
-                {[
-                  {
-                    id: 'sedentary' as ActivityLevel,
-                    title: 'Sedentary (1.20x)',
-                    desc: 'Desk job, minimal daily movement, under 5k steps',
-                    tdeeVal: Math.round(bmr * 1.2),
-                  },
-                  {
-                    id: 'lightly_active' as ActivityLevel,
-                    title: 'Lightly Active (1.375x)',
-                    desc: 'Light exercise 1-3 days/week, daily walks',
-                    tdeeVal: Math.round(bmr * 1.375),
-                  },
-                  {
-                    id: 'active' as ActivityLevel,
-                    title: 'Active (1.55x)',
-                    desc: 'Moderate exercise 3-5 days/week, gym or running',
-                    tdeeVal: Math.round(bmr * 1.55),
-                  },
-                  {
-                    id: 'very_active' as ActivityLevel,
-                    title: 'Very Active (1.725x)',
-                    desc: 'Hard exercise 6-7 days/week, athletic training',
-                    tdeeVal: Math.round(bmr * 1.725),
-                  },
-                ].map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setFormData((prev) => ({ ...prev, activityLevel: item.id }))}
-                    className={`w-full p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between ${
-                      formData.activityLevel === item.id
-                        ? 'bg-[#18261E] border-[#A8C9B0] text-white ring-2 ring-[#A8C9B0]/40'
-                        : 'bg-[#111A14]/70 border-[#A8C9B0]/20 text-white/80 hover:border-[#A8C9B0]/40'
-                    }`}
+                    disabled={unitSystem === 'metric' ? weightKg >= WEIGHT_KG_RANGE.max : weightLbs >= 660}
+                    className="w-10 h-10 min-w-[40px] rounded-xl border border-[#1B3E09]/15 bg-white text-[#1B3E09] hover:bg-[#EBF3EC] disabled:opacity-30 flex items-center justify-center font-bold text-lg cursor-pointer"
+                    aria-label="Increase weight"
                   >
-                    <div>
-                      <div className="font-bold text-sm text-white">{item.title}</div>
-                      <div className="text-xs text-[#A8C9B0]/70 mt-0.5">{item.desc}</div>
-                    </div>
-                    <div className="text-right shrink-0 ml-3">
-                      <div className="text-xs font-mono font-bold text-[#A8C9B0]">~{item.tdeeVal} kcal</div>
-                      <div className="text-[10px] text-white/50">Maintenance</div>
-                    </div>
+                    +
                   </button>
-                ))}
-              </div>
-
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setStep(7)}
-                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] hover:bg-[#bde2c6] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md active:scale-[0.99]"
-                >
-                  <span>Continue to Pace</span>
-                  <ArrowRight className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 7: Pace */}
-          {step === 7 && (
-            <div className="space-y-5 animate-fade-in">
-              <div className="flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setStep(6)}
-                  className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1.5 cursor-pointer transition-colors px-2 py-1 rounded-lg hover:bg-white/5"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>Back</span>
-                </button>
-                <span className="text-[11px] font-mono text-[#A8C9B0]/60">Step 7 of 7</span>
-              </div>
-
-              <div>
-                <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">Target pace of change?</h3>
-                <p className="text-xs text-[#A8C9B0]/70 mt-1">
-                  Adjust your weekly rate. 1 lb of fat equals ~3,500 kcal (500 kcal daily adjustment).
-                </p>
-              </div>
-
-              <div className="space-y-2.5">
-                {[
-                  {
-                    id: 'slow_healthy' as WeightLossPace,
-                    pounds: -0.5,
-                    title: 'Slow & Sustainable (-0.5 lb/wk)',
-                    desc: 'Gentle -250 kcal/day deficit. Best for compliance & energy.',
-                    targetPreview: Math.max(1200, Math.round(tdee - 250)),
-                  },
-                  {
-                    id: 'moderate' as WeightLossPace,
-                    pounds: -1.0,
-                    title: 'Moderate Standard (-1.0 lb/wk)',
-                    desc: 'Optimal -500 kcal/day deficit. Standard clinical fat-loss pace.',
-                    targetPreview: Math.max(1200, Math.round(tdee - 500)),
-                  },
-                  {
-                    id: 'fast' as WeightLossPace,
-                    pounds: -1.5,
-                    title: 'Accelerated (-1.5 lb/wk)',
-                    desc: 'Aggressive -750 kcal/day deficit. For dedicated, active individuals.',
-                    targetPreview: Math.max(1200, Math.round(tdee - 750)),
-                  },
-                  {
-                    id: 'maintain' as WeightLossPace,
-                    pounds: 0,
-                    title: 'Maintain Equilibrium (0 lb/wk)',
-                    desc: '0 kcal adjustment. Maintain current weight while recompositioning.',
-                    targetPreview: Math.round(tdee),
-                  },
-                ].map((pace) => (
-                  <button
-                    key={pace.id}
-                    type="button"
-                    onClick={() =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        weightLossPace: pace.id,
-                        weeklyPoundsChange: pace.pounds,
-                      }))
-                    }
-                    className={`w-full p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between ${
-                      formData.weightLossPace === pace.id
-                        ? 'bg-[#18261E] border-[#A8C9B0] text-white ring-2 ring-[#A8C9B0]/40'
-                        : 'bg-[#111A14]/70 border-[#A8C9B0]/20 text-white/80 hover:border-[#A8C9B0]/40'
-                    }`}
-                  >
-                    <div>
-                      <div className="font-bold text-sm text-white">{pace.title}</div>
-                      <div className="text-xs text-[#A8C9B0]/70 mt-0.5">{pace.desc}</div>
-                    </div>
-                    <div className="text-right shrink-0 ml-3">
-                      <div className="text-xs font-mono font-bold text-[#A8C9B0]">
-                        ~{pace.targetPreview} kcal
-                      </div>
-                      <div className="text-[10px] text-white/50">Target Intake</div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setStep(8)}
-                  className="w-full py-4 rounded-2xl font-black text-base bg-[#A8C9B0] hover:bg-[#bde2c6] text-[#0A0F0D] flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md active:scale-[0.99]"
-                >
-                  <span>Continue to {activeProvider.name} Setup</span>
-                  <ArrowRight className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 8: Name, Phone & Telegram Verification Trigger (Step 2 of exact user flow) */}
-          {step === 8 && (
-            <div className="space-y-5 animate-fade-in">
-              <button
-                type="button"
-                onClick={() => setStep(7)}
-                className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back</span>
-              </button>
-
-              <div>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#16241B] text-[#A8C9B0] border border-[#A8C9B0]/30 text-xs font-bold mb-2">
-                  <Sparkles className="w-3.5 h-3.5 text-[#A8C9B0]" />
-                  <span>{activeProvider.badgeLabel}</span>
-                </div>
-                <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">Your Macro Plan is Ready</h3>
-                <p className="text-xs text-[#A8C9B0]/80 mt-1">
-                  Enter your name and phone number to connect with our {activeProvider.name} bot and get your 4-digit code.
-                </p>
-              </div>
-
-              {/* Calculated Metrics & Daily Macro Protocol Card */}
-              <div className="p-4 rounded-2xl bg-[#09110D] border border-[#A8C9B0]/25 space-y-3">
-                <div className="flex items-center justify-between border-b border-[#A8C9B0]/15 pb-2.5">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-[#192A20] text-[#A8C9B0] flex items-center justify-center shrink-0">
-                      <Flame className="w-4 h-4 text-[#A8C9B0]" />
-                    </div>
-                    <div>
-                      <div className="text-[10px] uppercase font-bold text-[#A8C9B0]">Target Calories</div>
-                      <div className="text-lg font-black text-white font-mono leading-none">
-                        {targetCalories.toLocaleString()} <span className="text-xs font-normal text-[#A8C9B0]">kcal/day</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#142218] text-[#A8C9B0] border border-[#A8C9B0]/30">
-                      TDEE ~{tdee} kcal
-                    </span>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-[10px] uppercase font-bold tracking-wider text-[#A8C9B0] mb-2 flex items-center gap-1.5">
-                    <Activity className="w-3.5 h-3.5 text-[#A8C9B0]" />
-                    <span>Daily Macro Targets</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="p-2.5 rounded-xl bg-[#111A14] border border-[#A8C9B0]/20 text-center">
-                      <div className="text-[10px] uppercase font-semibold text-[#A8C9B0]">Protein</div>
-                      <div className="text-base font-black text-white font-mono mt-0.5">
-                        {targetProteinGrams}<span className="text-xs font-normal text-[#A8C9B0]">g</span>
-                      </div>
-                      <div className="text-[9px] text-[#A8C9B0]/60 font-mono mt-0.5">
-                        {Math.round(targetProteinGrams * 4)} kcal
-                      </div>
-                    </div>
-
-                    <div className="p-2.5 rounded-xl bg-[#111A14] border border-[#A8C9B0]/20 text-center">
-                      <div className="text-[10px] uppercase font-semibold text-[#A8C9B0]">Carbs</div>
-                      <div className="text-base font-black text-white font-mono mt-0.5">
-                        {targetCarbsGrams}<span className="text-xs font-normal text-[#A8C9B0]">g</span>
-                      </div>
-                      <div className="text-[9px] text-[#A8C9B0]/60 font-mono mt-0.5">
-                        {Math.round(targetCarbsGrams * 4)} kcal
-                      </div>
-                    </div>
-
-                    <div className="p-2.5 rounded-xl bg-[#111A14] border border-[#A8C9B0]/20 text-center">
-                      <div className="text-[10px] uppercase font-semibold text-[#A8C9B0]">Fats</div>
-                      <div className="text-base font-black text-white font-mono mt-0.5">
-                        {targetFatsGrams}<span className="text-xs font-normal text-[#A8C9B0]">g</span>
-                      </div>
-                      <div className="text-[9px] text-[#A8C9B0]/60 font-mono mt-0.5">
-                        {Math.round(targetFatsGrams * 9)} kcal
-                      </div>
-                    </div>
-                  </div>
                 </div>
               </div>
 
-              {/* Contact Information Fields */}
-              <div className="p-5 rounded-2xl bg-[#111A14]/90 border border-[#A8C9B0]/25 space-y-4">
-                <div>
-                  <label className="block text-xs font-black text-[#A8C9B0] uppercase mb-1">Your Full Name</label>
-                  <div className="relative">
-                    <User className="w-4 h-4 text-[#A8C9B0] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      required
-                      value={formData.name}
-                      onChange={(e) => {
-                        setFormData((prev) => ({ ...prev, name: e.target.value.replace(/[^a-zA-Z\s'-]/g, '') }));
-                        if (errors.name) setErrors((prev) => ({ ...prev, name: '' }));
-                      }}
-                      placeholder="e.g. Alex Morgan"
-                      className="w-full pl-10 pr-4 py-3 rounded-xl border border-[#A8C9B0]/30 bg-[#080E0B] text-sm text-white font-bold focus:outline-none focus:border-[#A8C9B0]"
-                    />
-                  </div>
-                  {errors.name && <p className="text-xs text-rose-400 mt-1">{errors.name}</p>}
+              {/* Real-time calculated BMI indicator */}
+              <div className="bg-[#EBF3EC] rounded-2xl p-3 flex items-center justify-between text-xs font-bold text-[#1B3E09]">
+                <div className="flex items-center gap-2">
+                  <Scale className="w-4 h-4 text-[#1B3E09]" />
+                  <span>Calculated Body Mass Index (BMI):</span>
                 </div>
-
-                <div>
-                  <label className="block text-xs font-black text-[#A8C9B0] uppercase mb-1">Phone Number</label>
-                  <div className="flex gap-2">
-                    <select
-                      value={formData.phoneCountryCode}
-                      onChange={(e) => setFormData((prev) => ({ ...prev, phoneCountryCode: e.target.value }))}
-                      className="px-2 py-3 rounded-xl border border-[#A8C9B0]/30 bg-[#080E0B] text-xs font-black text-white"
-                    >
-                      <option value="+1">+1 (US/CA)</option>
-                      <option value="+44">+44 (UK)</option>
-                      <option value="+972">+972 (IL)</option>
-                      <option value="+49">+49 (DE)</option>
-                      <option value="+33">+33 (FR)</option>
-                      <option value="+61">+61 (AU)</option>
-                    </select>
-                    <div className="relative flex-1">
-                      <Phone className="w-4 h-4 text-[#A8C9B0] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="tel"
-                        required
-                        value={formData.phoneNumber}
-                        onChange={(e) => {
-                          setFormData((prev) => ({ ...prev, phoneNumber: e.target.value.replace(/\D/g, '') }));
-                          if (errors.phoneNumber) setErrors((prev) => ({ ...prev, phoneNumber: '' }));
-                        }}
-                        placeholder="5551234567"
-                        className="w-full pl-10 pr-4 py-3 rounded-xl border border-[#A8C9B0]/30 bg-[#080E0B] text-sm text-white font-mono font-bold focus:outline-none focus:border-[#A8C9B0]"
-                      />
-                    </div>
-                  </div>
-                  {errors.phoneNumber && <p className="text-xs text-rose-400 mt-1">{errors.phoneNumber}</p>}
-                </div>
-              </div>
-
-              {/* Telegram Verification Trigger Button */}
-              <div className="space-y-2.5">
-                <p className="text-xs text-center text-[#A8C9B0]/75 font-medium">
-                  We use this information to calculate an accurate calorie goal for you.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleTriggerBotLink}
-                  className="w-full py-4 rounded-2xl font-black text-base text-white transition-all flex items-center justify-center gap-2 cursor-pointer shadow-lg active:scale-[0.99] hover:opacity-95"
-                  style={{ backgroundColor: activeProvider.brandColor }}
-                >
-                  <MessageSquare className="w-5 h-5 fill-white/20" />
-                  <span>{activeProvider.buttonLabel}</span>
-                  <ExternalLink className="w-4 h-4 ml-1 opacity-80" />
-                </button>
-                <p className="text-[11px] text-center text-[#A8C9B0]/80">
-                  {activeProvider.triggerSubtitle}
-                </p>
-              </div>
-
-              {/* Shortcut if user already triggered bot */}
-              <div className="text-center pt-1 border-t border-[#A8C9B0]/15">
-                <button
-                  type="button"
-                  onClick={handleSkipToCodeInput}
-                  className="text-xs font-semibold text-[#A8C9B0] hover:text-white transition-colors cursor-pointer inline-flex items-center gap-1.5 py-1"
-                >
-                  <span>Already requested your code? Enter it here</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 9: 4-Digit Code Input & Verification (Step 3 & 4 of exact user flow) */}
-          {step === 9 && (
-            <div className="space-y-6 text-center animate-fade-in">
-              <div className="flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setStep(8)}
-                  className="text-xs font-bold text-[#A8C9B0] hover:text-white flex items-center gap-1 cursor-pointer transition-colors"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Edit Name/Phone</span>
-                </button>
-
-                <span className="text-[11px] font-mono text-[#A8C9B0]/80">
-                  Phone: {fullPhoneClean}
+                <span className="font-mono font-black text-sm bg-white px-2.5 py-0.5 rounded-lg border border-[#1B3E09]/10">
+                  {bmi > 0 ? bmi : '—'}
                 </span>
               </div>
+            </div>
+          )}
 
-              <div className="w-16 h-16 rounded-3xl bg-[#16241B] border border-[#A8C9B0]/40 text-[#A8C9B0] flex items-center justify-center mx-auto shadow-[0_0_35px_rgba(168,201,176,0.35)]">
-                <Key className="w-8 h-8 text-[#A8C9B0]" />
-              </div>
-
+          {/* ========================================================= */}
+          {/* STEP 2: GOAL (Weight loss, Muscle gain, Maintenance)       */}
+          {/* ========================================================= */}
+          {step === 2 && (
+            <div className="space-y-5">
               <div>
-                <span className="text-xs font-black uppercase tracking-widest text-[#A8C9B0]">Step 2 of 2</span>
-                <h3 className="text-2xl font-black text-white mt-1">{activeProvider.verificationHeader}</h3>
-                <p className="text-xs text-[#A8C9B0]/80 mt-1.5 max-w-md mx-auto">
-                  {activeProvider.verificationSubheader}
+                <h2 className="text-xl sm:text-2xl font-black tracking-tight text-[#1B3E09]">
+                  Primary Goal
+                </h2>
+                <p className="text-xs sm:text-sm text-[#1B3E09]/70 mt-0.5">
+                  Choose one goal. The system dynamically validates your target weight and weekly pace.
                 </p>
               </div>
 
-              {/* Bot Re-open Button if needed */}
-              <div className="flex justify-center">
-                <a
-                  href={botDeepLinkUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white transition-all hover:opacity-90 shadow"
-                  style={{ backgroundColor: activeProvider.brandColor }}
+              {/* Goal Select (Only ONE selectable) */}
+              <div className="space-y-2.5">
+                {[
+                  {
+                    id: 'weight_loss' as const,
+                    title: 'Weight Loss',
+                    desc: 'Burn body fat while preserving lean muscle mass.',
+                    icon: Flame,
+                  },
+                  {
+                    id: 'muscle_gain' as const,
+                    title: 'Muscle Gain',
+                    desc: 'Build lean muscle hypertrophy with structured surplus.',
+                    icon: Zap,
+                  },
+                  {
+                    id: 'maintenance' as const,
+                    title: 'Maintenance / Balance',
+                    desc: 'Maintain current body weight and optimize metabolic energy.',
+                    icon: Activity,
+                  },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  const isSelected = goal === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setGoal(item.id)}
+                      className={`w-full text-left p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                        isSelected
+                          ? 'bg-[#1B3E09] text-white border-[#1B3E09] shadow-sm'
+                          : 'bg-[#F9FBF9] text-[#1B3E09] border-[#1B3E09]/[0.08] hover:bg-[#EBF3EC]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                            isSelected ? 'bg-white/15 text-white' : 'bg-[#EBF3EC] text-[#1B3E09]'
+                          }`}
+                        >
+                          <Icon className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <div className="font-black text-sm">{item.title}</div>
+                          <div className={`text-xs mt-0.5 ${isSelected ? 'text-white/80' : 'text-[#1B3E09]/60'}`}>
+                            {item.desc}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div
+                        className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                          isSelected ? 'border-white bg-white text-[#1B3E09]' : 'border-[#1B3E09]/30 bg-white'
+                        }`}
+                      >
+                        {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Dynamic Target Weight & Rate Section */}
+              {goal === 'weight_loss' && (
+                <div className="bg-[#F4F7F4] border border-[#1B3E09]/10 rounded-2xl p-4 space-y-4 animate-fade-in">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="text-xs font-black uppercase tracking-wider text-[#1B3E09]">
+                        Target Weight (Must be &lt; {weightKg} kg)
+                      </span>
+                      <p className="text-[11px] text-[#1B3E09]/70">
+                        Safe minimum: {minSafeTargetKg} kg (BMI ≥ {MIN_SAFE_BMI})
+                      </p>
+                    </div>
+                    <span className="font-mono font-black text-base text-[#1B3E09] bg-white px-3 py-1 rounded-xl border border-[#1B3E09]/10">
+                      {targetWeightKg} kg
+                    </span>
+                  </div>
+
+                  {/* Strictly bounded stepper preventing values >= currentWeight */}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTargetWeightKg((t) => Math.max(minSafeTargetKg, t - 1))}
+                      disabled={targetWeightKg <= minSafeTargetKg}
+                      className="w-10 h-10 min-w-[40px] rounded-xl border border-[#1B3E09]/15 bg-white text-[#1B3E09] hover:bg-[#EBF3EC] disabled:opacity-30 flex items-center justify-center font-bold text-lg cursor-pointer"
+                    >
+                      –
+                    </button>
+                    <input
+                      ref={targetWeightInputRef}
+                      type="range"
+                      min={minSafeTargetKg}
+                      max={maxWeightLossTargetKg}
+                      step={1}
+                      value={targetWeightKg}
+                      onChange={(e) => setTargetWeightKg(parseInt(e.target.value, 10))}
+                      className="flex-1 accent-[#1B3E09] cursor-pointer"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setTargetWeightKg((t) => Math.min(maxWeightLossTargetKg, t + 1))}
+                      disabled={targetWeightKg >= maxWeightLossTargetKg}
+                      className="w-10 h-10 min-w-[40px] rounded-xl border border-[#1B3E09]/15 bg-white text-[#1B3E09] hover:bg-[#EBF3EC] disabled:opacity-30 flex items-center justify-center font-bold text-lg cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
+
+                  {/* Progress Rate for Weight Loss */}
+                  <div>
+                    <label className="text-xs font-bold uppercase tracking-wider text-[#1B3E09]/80 block mb-1.5">
+                      Weekly Progress Rate
+                    </label>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {[
+                        { rate: 0.25, label: '0.25 kg/wk', tag: 'Gentle' },
+                        { rate: 0.5, label: '0.50 kg/wk', tag: 'Optimal' },
+                        { rate: 0.75, label: '0.75 kg/wk', tag: 'Accelerated' },
+                        { rate: 1.0, label: '1.00 kg/wk', tag: 'Max Deficit' },
+                      ].map((item) => (
+                        <button
+                          key={item.rate}
+                          type="button"
+                          onClick={() => setProgressRateKgPerWeek(item.rate)}
+                          className={`py-2 px-2 rounded-xl text-center border cursor-pointer transition-all ${
+                            progressRateKgPerWeek === item.rate
+                              ? 'bg-[#1B3E09] text-white border-[#1B3E09] shadow-2xs font-extrabold'
+                              : 'bg-white text-[#1B3E09] border-[#1B3E09]/10 hover:bg-[#EBF3EC]'
+                          }`}
+                        >
+                          <div className="text-xs font-mono font-bold">{item.label}</div>
+                          <div className="text-[10px] opacity-75">{item.tag}</div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {goal === 'muscle_gain' && (
+                <div className="bg-[#F4F7F4] border border-[#1B3E09]/10 rounded-2xl p-4 space-y-4 animate-fade-in">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="text-xs font-black uppercase tracking-wider text-[#1B3E09]">
+                        Target Weight (Must be &gt; {weightKg} kg)
+                      </span>
+                      <p className="text-[11px] text-[#1B3E09]/70">
+                        Starting from: {minMuscleGainTargetKg} kg
+                      </p>
+                    </div>
+                    <span className="font-mono font-black text-base text-[#1B3E09] bg-white px-3 py-1 rounded-xl border border-[#1B3E09]/10">
+                      {targetWeightKg} kg
+                    </span>
+                  </div>
+
+                  {/* Strictly bounded stepper preventing values <= currentWeight */}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTargetWeightKg((t) => Math.max(minMuscleGainTargetKg, t - 1))}
+                      disabled={targetWeightKg <= minMuscleGainTargetKg}
+                      className="w-10 h-10 min-w-[40px] rounded-xl border border-[#1B3E09]/15 bg-white text-[#1B3E09] hover:bg-[#EBF3EC] disabled:opacity-30 flex items-center justify-center font-bold text-lg cursor-pointer"
+                    >
+                      –
+                    </button>
+                    <input
+                      ref={targetWeightInputRef}
+                      type="range"
+                      min={minMuscleGainTargetKg}
+                      max={maxMuscleGainTargetKg}
+                      step={1}
+                      value={targetWeightKg}
+                      onChange={(e) => setTargetWeightKg(parseInt(e.target.value, 10))}
+                      className="flex-1 accent-[#1B3E09] cursor-pointer"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setTargetWeightKg((t) => Math.min(maxMuscleGainTargetKg, t + 1))}
+                      disabled={targetWeightKg >= maxMuscleGainTargetKg}
+                      className="w-10 h-10 min-w-[40px] rounded-xl border border-[#1B3E09]/15 bg-white text-[#1B3E09] hover:bg-[#EBF3EC] disabled:opacity-30 flex items-center justify-center font-bold text-lg cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
+
+                  {/* Progress Rate for Muscle Gain */}
+                  <div>
+                    <label className="text-xs font-bold uppercase tracking-wider text-[#1B3E09]/80 block mb-1.5">
+                      Weekly Muscle Gain Rate
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { rate: 0.25, label: '0.25 kg/wk (Lean Bulk)', tag: 'Min Fat Gain' },
+                        { rate: 0.5, label: '0.50 kg/wk (Athletic Bulk)', tag: 'Max Hypertrophy' },
+                      ].map((item) => (
+                        <button
+                          key={item.rate}
+                          type="button"
+                          onClick={() => setProgressRateKgPerWeek(item.rate)}
+                          className={`py-2 px-3 rounded-xl text-center border cursor-pointer transition-all ${
+                            progressRateKgPerWeek === item.rate
+                              ? 'bg-[#1B3E09] text-white border-[#1B3E09] shadow-2xs font-extrabold'
+                              : 'bg-white text-[#1B3E09] border-[#1B3E09]/10 hover:bg-[#EBF3EC]'
+                          }`}
+                        >
+                          <div className="text-xs font-mono font-bold">{item.label}</div>
+                          <div className="text-[10px] opacity-75">{item.tag}</div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {goal === 'maintenance' && (
+                <div className="bg-[#EBF3EC] border border-[#1B3E09]/10 rounded-2xl p-4 flex items-center gap-3 animate-fade-in">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
+                  <div className="text-xs font-medium text-[#1B3E09]">
+                    <span className="font-bold">Maintenance active:</span> Your target weight remains steady at{' '}
+                    <span className="font-bold font-mono">{weightKg} kg</span> with 0 kg/week caloric surplus or deficit.
+                    Target weight input and rate are hidden.
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ========================================================= */}
+          {/* STEP 3: ACTIVITY LEVEL (Defined options only)              */}
+          {/* ========================================================= */}
+          {step === 3 && (
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-xl sm:text-2xl font-black tracking-tight text-[#1B3E09]">
+                  Activity Level
+                </h2>
+                <p className="text-xs sm:text-sm text-[#1B3E09]/70 mt-0.5">
+                  Choose from the defined options below to calculate your daily energy expenditure.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                {[
+                  {
+                    id: 'low' as const,
+                    title: 'Low',
+                    desc: 'Sedentary, desk work, little or no exercise.',
+                  },
+                  {
+                    id: 'light' as const,
+                    title: 'Light',
+                    desc: '1–2 light workouts or 5,000–7,000 steps per day.',
+                  },
+                  {
+                    id: 'moderate' as const,
+                    title: 'Moderate',
+                    desc: '3–4 workouts per week or active on feet during the day.',
+                  },
+                  {
+                    id: 'high' as const,
+                    title: 'High',
+                    desc: '5–6 intense workouts per week or heavy physical labor.',
+                  },
+                  {
+                    id: 'very_high' as const,
+                    title: 'Very High',
+                    desc: 'Competitive athlete, 2x/day training or demanding physical job.',
+                  },
+                ].map((item) => {
+                  const isSelected = activityLevel === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActivityLevel(item.id)}
+                      className={`w-full text-left p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                        isSelected
+                          ? 'bg-[#1B3E09] text-white border-[#1B3E09] shadow-sm'
+                          : 'bg-[#F9FBF9] text-[#1B3E09] border-[#1B3E09]/[0.08] hover:bg-[#EBF3EC]'
+                      }`}
+                    >
+                      <div>
+                        <div className="font-black text-sm">{item.title}</div>
+                        <div className={`text-xs mt-0.5 ${isSelected ? 'text-white/80' : 'text-[#1B3E09]/60'}`}>
+                          {item.desc}
+                        </div>
+                      </div>
+
+                      <div
+                        className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                          isSelected ? 'border-white bg-white text-[#1B3E09]' : 'border-[#1B3E09]/30 bg-white'
+                        }`}
+                      >
+                        {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* ========================================================= */}
+          {/* STEP 4: SERVICE PLATFORM (WhatsApp vs Telegram)           */}
+          {/* ========================================================= */}
+          {step === 4 && (
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-xl sm:text-2xl font-black tracking-tight text-[#1B3E09]">
+                  Service Platform
+                </h2>
+                <p className="text-xs sm:text-sm text-[#1B3E09]/70 mt-0.5">
+                  Choose where you want to manage your nutrition and chat with your AI coach.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+                {/* Telegram Option - Most Popular */}
+                <button
+                  type="button"
+                  onClick={() => setServicePlatform('telegram')}
+                  className={`p-4 rounded-2xl border text-left transition-all cursor-pointer relative flex flex-col justify-between min-h-[160px] ${
+                    servicePlatform === 'telegram'
+                      ? 'bg-[#0E2433] text-white border-[#229ED9] shadow-md ring-2 ring-[#229ED9]/40'
+                      : 'bg-[#F9FBF9] text-[#1B3E09] border-[#1B3E09]/10 hover:bg-[#EBF3EC]'
+                  }`}
                 >
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  <span>Re-open {activeProvider.name} Bot</span>
-                  <ExternalLink className="w-3 h-3 opacity-80" />
-                </a>
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="w-10 h-10 rounded-xl bg-[#229ED9] text-white flex items-center justify-center shadow-xs">
+                        <Send className="w-5 h-5" />
+                      </div>
+                      <div
+                        className={`w-5 h-5 rounded-full border flex items-center justify-center ${
+                          servicePlatform === 'telegram' ? 'border-[#229ED9] bg-[#229ED9] text-white' : 'border-[#1B3E09]/30'
+                        }`}
+                      >
+                        {servicePlatform === 'telegram' && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                      </div>
+                    </div>
+                    <div className="font-black text-base flex items-center gap-2">
+                      <span>Telegram</span>
+                    </div>
+                    <p className={`text-xs mt-1 leading-relaxed ${servicePlatform === 'telegram' ? 'text-white/80' : 'text-[#1B3E09]/70'}`}>
+                      Connect directly to @fitbymacro_bot for ultra-fast food photo logging, commands, and real-time advice.
+                    </p>
+                  </div>
+                  <span className={`inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider mt-3 px-2 py-0.5 rounded-full w-fit ${
+                    servicePlatform === 'telegram'
+                      ? 'bg-[#229ED9]/30 text-[#60cdff]'
+                      : 'bg-[#229ED9]/15 text-[#0088cc]'
+                  }`}>
+                    ★ Most Popular
+                  </span>
+                </button>
+
+                {/* WhatsApp Option */}
+                <button
+                  type="button"
+                  onClick={() => setServicePlatform('whatsapp')}
+                  className={`p-4 rounded-2xl border text-left transition-all cursor-pointer relative flex flex-col justify-between min-h-[160px] ${
+                    servicePlatform === 'whatsapp'
+                      ? 'bg-[#0E2A18] text-white border-[#25D366] shadow-md ring-2 ring-[#25D366]/40'
+                      : 'bg-[#F9FBF9] text-[#1B3E09] border-[#1B3E09]/10 hover:bg-[#EBF3EC]'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="w-10 h-10 rounded-xl bg-[#25D366] text-white flex items-center justify-center shadow-xs">
+                        <MessageSquare className="w-5 h-5 fill-white/20" />
+                      </div>
+                      <div
+                        className={`w-5 h-5 rounded-full border flex items-center justify-center ${
+                          servicePlatform === 'whatsapp' ? 'border-[#25D366] bg-[#25D366] text-white' : 'border-[#1B3E09]/30'
+                        }`}
+                      >
+                        {servicePlatform === 'whatsapp' && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                      </div>
+                    </div>
+                    <div className="font-black text-base">WhatsApp</div>
+                    <p className={`text-xs mt-1 leading-relaxed ${servicePlatform === 'whatsapp' ? 'text-white/80' : 'text-[#1B3E09]/70'}`}>
+                      Snap meal photos, send voice notes, and receive instant macros directly in your WhatsApp chats.
+                    </p>
+                  </div>
+                  <span className={`text-[10px] font-bold uppercase tracking-wider mt-3 block ${
+                    servicePlatform === 'whatsapp' ? 'text-[#25D366]' : 'text-[#1B3E09]/60'
+                  }`}>
+                    Direct Messaging
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ========================================================= */}
+          {/* STEP 5: NAME + CONTACT (Adapted to data type)             */}
+          {/* ========================================================= */}
+          {step === 5 && (
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-xl sm:text-2xl font-black tracking-tight text-[#1B3E09]">
+                  Name & Contact
+                </h2>
+                <p className="text-xs sm:text-sm text-[#1B3E09]/70 mt-0.5">
+                  Enter your name and phone number to link with {servicePlatform === 'whatsapp' ? 'WhatsApp' : 'Telegram'}.
+                </p>
               </div>
 
-              {/* Compact Daily Macro Blueprint Preview */}
-              <div className="p-3 rounded-2xl bg-[#09110D] border border-[#A8C9B0]/20 flex items-center justify-around text-center max-w-sm mx-auto">
-                <div>
-                  <div className="text-[9px] uppercase font-bold text-[#A8C9B0]">Daily Goal</div>
-                  <div className="text-sm font-black text-white font-mono">{targetCalories} <span className="text-[10px] text-[#A8C9B0] font-normal">kcal</span></div>
-                </div>
-                <div className="h-6 w-px bg-white/10" />
-                <div>
-                  <div className="text-[9px] uppercase font-bold text-[#A8C9B0]">Protein</div>
-                  <div className="text-sm font-black text-white font-mono">{targetProteinGrams}g</div>
-                </div>
-                <div className="h-6 w-px bg-white/10" />
-                <div>
-                  <div className="text-[9px] uppercase font-bold text-[#A8C9B0]">Carbs</div>
-                  <div className="text-sm font-black text-white font-mono">{targetCarbsGrams}g</div>
-                </div>
-                <div className="h-6 w-px bg-white/10" />
-                <div>
-                  <div className="text-[9px] uppercase font-bold text-[#A8C9B0]">Fats</div>
-                  <div className="text-sm font-black text-white font-mono">{targetFatsGrams}g</div>
-                </div>
-              </div>
-
-              {/* 4-Digit Code Input Form */}
-              <form onSubmit={handleVerifyOtpCode} className="space-y-4 pt-2 border-t border-[#A8C9B0]/20">
-                <div>
-                  <label className="block text-xs font-bold text-[#A8C9B0] uppercase mb-2">
-                    {activeProvider.codeInstruction}
-                  </label>
+              {/* Name Input */}
+              <div className="space-y-1.5">
+                <label htmlFor="input-name" className="text-xs font-bold uppercase tracking-wider text-[#1B3E09]/80 block">
+                  Full Name
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-[#1B3E09]/50 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
+                    id="input-name"
+                    ref={nameInputRef}
+                    type="text"
+                    autoCapitalize="words"
+                    autoComplete="name"
+                    placeholder="e.g. Alex Morgan"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="w-full pl-10 pr-4 py-3 rounded-xl border border-[#1B3E09]/15 bg-white text-sm text-[#1B3E09] font-medium focus:outline-hidden focus:border-[#1B3E09]"
+                  />
+                </div>
+              </div>
+
+              {/* Phone Input with Country Code Selector */}
+              <div className="space-y-1.5">
+                <label htmlFor="input-phone" className="text-xs font-bold uppercase tracking-wider text-[#1B3E09]/80 block">
+                  Phone Number ({servicePlatform === 'whatsapp' ? 'WhatsApp registered' : 'Telegram account'})
+                </label>
+                <div className="flex gap-2">
+                  <select
+                    value={phoneCountryCode}
+                    onChange={(e) => setPhoneCountryCode(e.target.value)}
+                    className="py-3 px-3 rounded-xl border border-[#1B3E09]/15 bg-[#F9FBF9] text-xs font-bold text-[#1B3E09] shrink-0 focus:outline-hidden focus:border-[#1B3E09] cursor-pointer"
+                  >
+                    {COUNTRY_CODES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.flag} {c.code} ({c.country})
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="relative flex-1">
+                    <Phone className="w-4 h-4 text-[#1B3E09]/50 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="input-phone"
+                      ref={phoneInputRef}
+                      type="tel"
+                      inputMode="numeric"
+                      placeholder="555 123 4567"
+                      value={phoneNumber}
+                      onKeyDown={handleNumericKeyDown}
+                      onChange={(e) => {
+                        const digitsOnly = e.target.value.replace(/\D/g, '');
+                        setPhoneNumber(digitsOnly);
+                      }}
+                      className="w-full pl-10 pr-4 py-3 rounded-xl border border-[#1B3E09]/15 bg-white text-sm text-[#1B3E09] font-mono font-medium focus:outline-hidden focus:border-[#1B3E09]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-[#EBF3EC] rounded-2xl p-3 flex items-center gap-2.5 text-xs text-[#1B3E09]/80">
+                <ShieldCheck className="w-4 h-4 text-[#1B3E09] shrink-0" />
+                <span>
+                  We'll connect this phone number to your chosen platform ({servicePlatform === 'whatsapp' ? 'WhatsApp' : 'Telegram'}). No spam ever.
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* ========================================================= */}
+          {/* STEP 6: AUTHENTICATION                                    */}
+          {/* ========================================================= */}
+          {step === 6 && (
+            <div className="space-y-4">
+              <div className="text-center space-y-1">
+                <div
+                  className={`w-12 h-12 mx-auto rounded-2xl flex items-center justify-center text-white mb-2 shadow-sm ${
+                    servicePlatform === 'whatsapp' ? 'bg-[#25D366]' : 'bg-[#229ED9]'
+                  }`}
+                >
+                  {servicePlatform === 'whatsapp' ? <MessageSquare className="w-6 h-6 fill-white/20" /> : <Send className="w-6 h-6" />}
+                </div>
+                <h2 className="text-xl sm:text-2xl font-black tracking-tight text-[#1B3E09]">
+                  {servicePlatform === 'whatsapp' ? 'WhatsApp Authentication' : 'Telegram Bot Connection'}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#1B3E09]/70">
+                  Authenticate your account for{' '}
+                  <span className="font-mono font-bold text-[#1B3E09]">
+                    {phoneCountryCode} {phoneNumber}
+                  </span>
+                </p>
+              </div>
+
+              {/* Action Button to launch WhatsApp or Telegram */}
+              <div className="p-4 rounded-2xl border border-[#1B3E09]/10 bg-[#F9FBF9] space-y-3">
+                <button
+                  type="button"
+                  onClick={openPlatformAuthLink}
+                  className={`w-full py-3 px-4 rounded-xl text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer active:scale-98 ${
+                    servicePlatform === 'whatsapp'
+                      ? 'bg-[#25D366] hover:bg-[#20ba5a]'
+                      : 'bg-[#229ED9] hover:bg-[#1c88bc]'
+                  }`}
+                >
+                  {servicePlatform === 'whatsapp' ? (
+                    <>
+                      <MessageSquare className="w-4 h-4 fill-white/20" />
+                      <span>Open WhatsApp & Receive 4-Digit Code</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4" />
+                      <span>Connect @fitbymacro_bot on Telegram</span>
+                    </>
+                  )}
+                </button>
+
+                <div className="text-center text-[11px] text-[#1B3E09]/60">
+                  Enter the 4-digit verification code below:
+                </div>
+
+                {/* 4-digit code entry */}
+                <div className="flex justify-center gap-2">
+                  <input
+                    ref={otpInputRef}
                     type="text"
                     inputMode="numeric"
                     maxLength={4}
-                    placeholder="• • • •"
+                    placeholder="1234"
                     value={otpCode}
+                    onKeyDown={handleNumericKeyDown}
                     onChange={(e) => {
-                      setOtpCode(e.target.value.replace(/\D/g, ''));
-                      if (otpError) setOtpError('');
+                      const val = e.target.value.replace(/\D/g, '').slice(0, 4);
+                      setOtpCode(val);
+                      if (val.length === 4) {
+                        handleVerifyOtp(val);
+                      }
                     }}
-                    className="w-full max-w-xs mx-auto block bg-[#080E0B] border border-[#A8C9B0]/30 rounded-2xl py-3.5 text-center text-3xl font-mono font-black tracking-[0.6em] text-white focus:outline-none focus:border-[#A8C9B0] focus:ring-2 focus:ring-[#A8C9B0]/20"
-                    required
-                    autoFocus
+                    className="w-40 py-2.5 px-3 rounded-xl border border-[#1B3E09]/20 bg-white font-mono text-center font-black text-2xl tracking-widest text-[#1B3E09] focus:outline-hidden focus:border-[#1B3E09]"
                   />
-                  {otpError && (
-                    <p className="text-xs text-rose-400 mt-2 font-bold flex items-center justify-center gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5" />
-                      <span>{otpError}</span>
-                    </p>
-                  )}
                 </div>
 
-                {isVerifiedSuccess ? (
-                  <div className="py-4 px-6 rounded-2xl bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 font-bold flex items-center justify-center gap-2 animate-fade-in">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-                    <span>Verified! Opening your personal dashboard...</span>
-                  </div>
-                ) : (
+                {/* Demo quick-fill helper for test users */}
+                <div className="text-center">
                   <button
-                    type="submit"
-                    disabled={isVerifyingOtp || otpCode.trim().length !== 4}
-                    className="w-full py-4 rounded-2xl font-black text-base text-[#0A0F0D] bg-[#A8C9B0] hover:bg-[#bde2c6] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    type="button"
+                    onClick={() => {
+                      setOtpCode('1234');
+                      handleVerifyOtp('1234');
+                    }}
+                    className="text-[11px] font-bold text-[#1B3E09]/70 hover:text-[#1B3E09] underline cursor-pointer"
                   >
-                    {isVerifyingOtp ? (
-                      <span className="flex items-center gap-2">
-                        <span className="w-4 h-4 border-2 border-[#0A0F0D] border-t-transparent rounded-full animate-spin" />
-                        <span>Verifying & Creating Profile...</span>
-                      </span>
-                    ) : (
-                      <>
-                        <span>Verify & Open Dashboard</span>
-                        <CheckCircle2 className="w-5 h-5 text-[#0A0F0D]" />
-                      </>
-                    )}
+                    Quick Test: Auto-fill Demo Code (1234)
                   </button>
-                )}
-              </form>
+                </div>
+              </div>
 
-              <div className="flex items-center justify-center gap-2 text-xs text-[#A8C9B0]/80">
-                <ShieldCheck className="w-4 h-4 text-[#A8C9B0]" />
-                <span>{activeProvider.securityNotice}</span>
+              {/* Error state & Retry / change platform options */}
+              {otpError && (
+                <div className="bg-red-50 border border-red-200 text-red-700 p-3.5 rounded-xl text-xs space-y-2 animate-shake">
+                  <div className="flex items-center gap-2 font-bold">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+                    <span>{otpError}</span>
+                  </div>
+                  <div className="flex items-center gap-2 pt-1 border-t border-red-200/60">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOtpCode('');
+                        setOtpError('');
+                        otpInputRef.current?.focus();
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-red-100 hover:bg-red-200 text-red-800 font-bold text-[11px] cursor-pointer"
+                    >
+                      Try Code Again
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStep(4)}
+                      className="px-2.5 py-1 rounded-lg bg-white border border-red-200 hover:bg-red-50 text-red-800 font-bold text-[11px] cursor-pointer"
+                    >
+                      Change Platform / Number
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Option to return and change platform if needed */}
+              <div className="text-center pt-2">
+                <button
+                  type="button"
+                  onClick={() => setStep(4)}
+                  className="text-xs font-semibold text-[#1B3E09]/60 hover:text-[#1B3E09] cursor-pointer"
+                >
+                  ← Pick a different platform or fix phone number
+                </button>
               </div>
             </div>
           )}
+
+          {/* ========================================================= */}
+          {/* STEP 7: ACCOUNT CREATION (Automated Pipeline Animation)   */}
+          {/* ========================================================= */}
+          {step === 7 && (
+            <div className="space-y-5 py-4">
+              <div className="text-center space-y-1">
+                <div className="w-12 h-12 mx-auto rounded-2xl bg-[#EBF3EC] text-[#1B3E09] flex items-center justify-center mb-2 shadow-xs">
+                  <Sparkles className="w-6 h-6 animate-pulse" />
+                </div>
+                <h2 className="text-xl sm:text-2xl font-black tracking-tight text-[#1B3E09]">
+                  Creating Your Account
+                </h2>
+                <p className="text-xs sm:text-sm text-[#1B3E09]/70">
+                  Setting up your profile, personalized macros, and platform link...
+                </p>
+              </div>
+
+              {/* Pipeline 4-step checklist */}
+              <div className="space-y-3 bg-[#F9FBF9] border border-[#1B3E09]/10 rounded-2xl p-4 sm:p-5">
+                {[
+                  {
+                    id: 1,
+                    title: 'Create User',
+                    desc: `Secure credentials for ${name.trim() || 'Member'} (${phoneCountryCode} ${phoneNumber})`,
+                  },
+                  {
+                    id: 2,
+                    title: 'Create Profile',
+                    desc: `Calculated BMR (${bmr} kcal), TDEE (${tdee} kcal), Target: ${targetCalories} kcal/day`,
+                  },
+                  {
+                    id: 3,
+                    title: 'Create Platform Connection',
+                    desc: `Linking webhook and verified assistant to ${servicePlatform === 'whatsapp' ? 'WhatsApp' : 'Telegram'}`,
+                  },
+                  {
+                    id: 4,
+                    title: 'Start 5-Day Trial',
+                    desc: 'Activating full-access 5-Day VIP Free Trial token',
+                  },
+                ].map((item) => {
+                  const isDone = creationStep >= item.id;
+                  const isCurrent = creationStep === item.id;
+                  return (
+                    <div
+                      key={item.id}
+                      className={`flex items-start gap-3 p-2.5 rounded-xl transition-all ${
+                        isDone ? 'bg-white shadow-2xs' : 'opacity-40'
+                      }`}
+                    >
+                      <div
+                        className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                          isDone
+                            ? 'bg-[#1B3E09] text-white'
+                            : isCurrent
+                            ? 'bg-[#1B3E09]/20 text-[#1B3E09] animate-spin'
+                            : 'bg-neutral-200 text-neutral-400'
+                        }`}
+                      >
+                        {isDone ? (
+                          <Check className="w-3.5 h-3.5 stroke-[3]" />
+                        ) : isCurrent ? (
+                          <RefreshCw className="w-3.5 h-3.5" />
+                        ) : (
+                          <span className="text-[10px] font-bold">{item.id}</span>
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="font-black text-xs sm:text-sm text-[#1B3E09]">{item.title}</div>
+                        <div className="text-[11px] text-[#1B3E09]/70 truncate">{item.desc}</div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* ========================================================= */}
+          {/* STEP 8: TRIAL STATUS & SERVICE ACCESS                     */}
+          {/* ========================================================= */}
+          {step === 8 && (
+            <div className="space-y-5">
+              {/* Simulation Mode Switcher for Testing/Demonstrating Requirements */}
+              <div className="bg-[#F4F7F4] border border-[#1B3E09]/10 rounded-2xl p-2.5 flex items-center justify-between gap-2 flex-wrap text-xs">
+                <span className="font-bold text-[#1B3E09] text-[11px]">
+                  Trial State:
+                </span>
+                <div className="inline-flex gap-1 bg-white p-1 rounded-xl border border-[#1B3E09]/10">
+                  <button
+                    type="button"
+                    onClick={() => setTrialSimulationMode('active_trial')}
+                    className={`px-2.5 py-1 rounded-lg font-bold text-[11px] cursor-pointer transition-all ${
+                      trialSimulationMode === 'active_trial'
+                        ? 'bg-[#1B3E09] text-white shadow-2xs'
+                        : 'text-[#1B3E09]/60 hover:text-[#1B3E09]'
+                    }`}
+                  >
+                    5-Day Trial Active
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTrialSimulationMode('expired_unsubscribed')}
+                    className={`px-2.5 py-1 rounded-lg font-bold text-[11px] cursor-pointer transition-all ${
+                      trialSimulationMode === 'expired_unsubscribed'
+                        ? 'bg-amber-800 text-white shadow-2xs'
+                        : 'text-[#1B3E09]/60 hover:text-[#1B3E09]'
+                    }`}
+                  >
+                    Trial Expired (Locked)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTrialSimulationMode('expired_subscribed')}
+                    className={`px-2.5 py-1 rounded-lg font-bold text-[11px] cursor-pointer transition-all ${
+                      trialSimulationMode === 'expired_subscribed'
+                        ? 'bg-emerald-800 text-white shadow-2xs'
+                        : 'text-[#1B3E09]/60 hover:text-[#1B3E09]'
+                    }`}
+                  >
+                    Subscribed (Active)
+                  </button>
+                </div>
+              </div>
+
+              {/* BRANCH A: ACTIVE 5-DAY TRIAL */}
+              {trialSimulationMode === 'active_trial' && (
+                <div className="space-y-4 animate-fade-in">
+                  <div className="bg-[#EBF3EC] border border-[#1B3E09]/15 rounded-3xl p-5 text-center space-y-2 relative overflow-hidden">
+                    <span className="inline-block px-3 py-1 rounded-full bg-[#1B3E09] text-white text-[11px] font-black uppercase tracking-wider mb-1">
+                      🎉 5-Day Free Trial Active
+                    </span>
+                    <h3 className="text-xl sm:text-2xl font-black text-[#1B3E09]">
+                      Welcome, {name.trim() || 'Member'}!
+                    </h3>
+                    <p className="text-xs sm:text-sm text-[#1B3E09]/75 max-w-md mx-auto">
+                      Your trial is officially underway. Start snapping food photos and tracking nutrition directly on{' '}
+                      <span className="font-bold underline">{servicePlatform === 'whatsapp' ? 'WhatsApp' : 'Telegram'}</span>.
+                    </p>
+
+                    {/* Trial Days Counter */}
+                    <div className="pt-3 pb-1 flex items-center justify-center gap-2">
+                      <div className="bg-white px-4 py-2 rounded-2xl border border-[#1B3E09]/10 shadow-xs flex items-center gap-2">
+                        <Clock className="w-4 h-4 text-[#1B3E09]" />
+                        <span className="font-black text-sm text-[#1B3E09]">
+                          Day 1 of 5 (5 Days Remaining)
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Personalized Macro Targets Card */}
+                  <div className="bg-white border border-[#1B3E09]/10 rounded-2xl p-4 space-y-3">
+                    <div className="flex items-center justify-between border-b border-[#1B3E09]/10 pb-2">
+                      <span className="text-xs font-black uppercase tracking-wider text-[#1B3E09]">
+                        Your Daily Macro Target
+                      </span>
+                      <span className="text-xs font-mono font-bold text-[#1B3E09]">
+                        {targetCalories.toLocaleString()} kcal/day
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="bg-[#F9FBF9] p-2 rounded-xl border border-[#1B3E09]/[0.06]">
+                        <span className="text-[10px] uppercase font-bold text-[#1B3E09]/60 block">Protein</span>
+                        <span className="text-base font-black font-mono text-[#1B3E09]">{targetProteinGrams}g</span>
+                      </div>
+                      <div className="bg-[#F9FBF9] p-2 rounded-xl border border-[#1B3E09]/[0.06]">
+                        <span className="text-[10px] uppercase font-bold text-[#1B3E09]/60 block">Carbs</span>
+                        <span className="text-base font-black font-mono text-[#1B3E09]">{targetCarbsGrams}g</span>
+                      </div>
+                      <div className="bg-[#F9FBF9] p-2 rounded-xl border border-[#1B3E09]/[0.06]">
+                        <span className="text-[10px] uppercase font-bold text-[#1B3E09]/60 block">Fats</span>
+                        <span className="text-base font-black font-mono text-[#1B3E09]">{targetFatsGrams}g</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Direct Launch Actions */}
+                  <div className="space-y-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={openPlatformAuthLink}
+                      className={`w-full py-3.5 px-4 rounded-xl text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md cursor-pointer active:scale-98 transition-all ${
+                        servicePlatform === 'whatsapp' ? 'bg-[#25D366] hover:bg-[#20ba5a]' : 'bg-[#229ED9] hover:bg-[#1c88bc]'
+                      }`}
+                    >
+                      {servicePlatform === 'whatsapp' ? (
+                        <>
+                          <MessageSquare className="w-5 h-5 fill-white/20" />
+                          <span>Open WhatsApp & Send First Meal</span>
+                        </>
+                      ) : (
+                        <>
+                          <Send className="w-5 h-5" />
+                          <span>Open Telegram & Send First Meal</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        if (onOpenDashboardWithToken) {
+                          onOpenDashboardWithToken(userToken || 'TRIAL-ACTIVE');
+                        }
+                      }}
+                      className="w-full py-3 px-4 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-98"
+                    >
+                      <span>Open Web Dashboard</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* BRANCH B: TRIAL EXPIRED WITHOUT SUBSCRIPTION → ACCESS LOCKED + PLAN SELECTION */}
+              {trialSimulationMode === 'expired_unsubscribed' && (
+                <div className="space-y-4 animate-fade-in">
+                  <div className="bg-amber-50 border border-amber-200 rounded-3xl p-5 text-center space-y-2">
+                    <div className="w-10 h-10 mx-auto rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center">
+                      <Lock className="w-5 h-5" />
+                    </div>
+                    <span className="inline-block px-3 py-1 rounded-full bg-amber-800 text-white text-[11px] font-black uppercase tracking-wider">
+                      Access Locked • Trial Finished
+                    </span>
+                    <h3 className="text-xl font-black text-amber-950">
+                      Your 5-Day Free Trial Has Ended
+                    </h3>
+                    <p className="text-xs text-amber-900/80 max-w-sm mx-auto">
+                      Choose a subscription plan below to unlock your active service, coach chats, and AI nutrition logging.
+                    </p>
+                  </div>
+
+                  {/* Plan Selection Screen */}
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPaidPlan('monthly')}
+                        className={`p-3.5 rounded-2xl border text-left cursor-pointer transition-all ${
+                          selectedPaidPlan === 'monthly'
+                            ? 'bg-[#1B3E09] text-white border-[#1B3E09] shadow-sm'
+                            : 'bg-white text-[#1B3E09] border-[#1B3E09]/10 hover:bg-[#EBF3EC]'
+                        }`}
+                      >
+                        <span className="text-[10px] font-bold uppercase tracking-wider block opacity-75">Monthly</span>
+                        <div className="text-lg font-black font-mono mt-0.5">$19 <span className="text-xs font-normal">/ mo</span></div>
+                        <span className="text-[10px] opacity-80 block mt-1">Billed monthly, cancel anytime</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPaidPlan('annual')}
+                        className={`p-3.5 rounded-2xl border text-left cursor-pointer transition-all relative ${
+                          selectedPaidPlan === 'annual'
+                            ? 'bg-[#1B3E09] text-white border-[#1B3E09] shadow-sm'
+                            : 'bg-white text-[#1B3E09] border-[#1B3E09]/10 hover:bg-[#EBF3EC]'
+                        }`}
+                      >
+                        <span className="absolute top-2 right-2 text-[9px] font-black bg-emerald-400 text-[#1B3E09] px-1.5 py-0.5 rounded-md">
+                          Save 35%
+                        </span>
+                        <span className="text-[10px] font-bold uppercase tracking-wider block opacity-75">Annual VIP</span>
+                        <div className="text-lg font-black font-mono mt-0.5">$149 <span className="text-xs font-normal">/ yr</span></div>
+                        <span className="text-[10px] opacity-80 block mt-1">Equivalent to $12.40/month</span>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setTrialSimulationMode('expired_subscribed')}
+                      className="w-full py-3.5 px-4 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-black text-sm flex items-center justify-center gap-2 cursor-pointer shadow-md active:scale-98 transition-all"
+                    >
+                      <CreditCard className="w-4 h-4" />
+                      <span>Subscribe & Unlock Instant Access</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* BRANCH C: TRIAL FINISHED WITH SUBSCRIPTION → ACTIVE SERVICE */}
+              {trialSimulationMode === 'expired_subscribed' && (
+                <div className="space-y-4 animate-fade-in">
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-3xl p-5 text-center space-y-2">
+                    <div className="w-10 h-10 mx-auto rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center">
+                      <Unlock className="w-5 h-5" />
+                    </div>
+                    <span className="inline-block px-3 py-1 rounded-full bg-emerald-800 text-white text-[11px] font-black uppercase tracking-wider">
+                      Active Service • Subscribed Member
+                    </span>
+                    <h3 className="text-xl font-black text-emerald-950">
+                      VIP Membership Unlocked
+                    </h3>
+                    <p className="text-xs text-emerald-900/80 max-w-sm mx-auto">
+                      Your subscription is active with full unlimited photo, voice, and coach access on{' '}
+                      <span className="font-bold underline">{servicePlatform === 'whatsapp' ? 'WhatsApp' : 'Telegram'}</span>.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={openPlatformAuthLink}
+                      className={`w-full py-3.5 px-4 rounded-xl text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md cursor-pointer active:scale-98 transition-all ${
+                        servicePlatform === 'whatsapp' ? 'bg-[#25D366] hover:bg-[#20ba5a]' : 'bg-[#229ED9] hover:bg-[#1c88bc]'
+                      }`}
+                    >
+                      <MessageSquare className="w-5 h-5 fill-white/20" />
+                      <span>Open {servicePlatform === 'whatsapp' ? 'WhatsApp' : 'Telegram'} Bot</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        if (onOpenDashboardWithToken) {
+                          onOpenDashboardWithToken(userToken || 'VIP-ACTIVE');
+                        }
+                      }}
+                      className="w-full py-3 px-4 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-98"
+                    >
+                      <span>Continue to Full Dashboard</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
+
+        {/* ========================================================= */}
+        {/* BOTTOM NAVIGATION CONTROLS (Steps 1 to 5)                  */}
+        {/* ========================================================= */}
+        {step <= 5 && (
+          <div className="px-4 sm:px-6 py-3 border-t border-[#1B3E09]/[0.08] bg-white flex flex-col gap-2 shrink-0">
+            <p className="text-center text-[11px] sm:text-xs text-[#1B3E09]/75 font-medium">
+              We use this information to calculate an accurate calorie goal for you.
+            </p>
+            <div className="flex items-center justify-between gap-3">
+              {step > 1 ? (
+                <button
+                  type="button"
+                  onClick={() => setStep((s) => Math.max(1, s - 1))}
+                  className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold text-[#1B3E09] hover:bg-[#1B3E09]/5 flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back</span>
+                </button>
+              ) : (
+                <div />
+              )}
+
+              <button
+                type="button"
+                disabled={
+                  (step === 1 && !isStep1Valid) ||
+                  (step === 2 && !isStep2Valid) ||
+                  (step === 3 && !isStep3Valid) ||
+                  (step === 4 && !isStep4Valid) ||
+                  (step === 5 && !isStep5Valid)
+                }
+                onClick={() => {
+                  if (step === 1 && isStep1Valid) setStep(2);
+                  else if (step === 2 && isStep2Valid) setStep(3);
+                  else if (step === 3 && isStep3Valid) setStep(4);
+                  else if (step === 4 && isStep4Valid) setStep(5);
+                  else if (step === 5 && isStep5Valid) setStep(6);
+                }}
+                className="min-h-[44px] px-6 py-2.5 rounded-xl bg-[#1B3E09] text-white hover:bg-[#2A5C14] disabled:opacity-40 disabled:cursor-not-allowed font-black text-xs sm:text-sm flex items-center gap-2 cursor-pointer shadow-xs active:scale-95 transition-all"
+              >
+                <span>Continue</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
