@@ -1,8 +1,10 @@
 import express from 'express';
 import type { Request, Response } from 'express';
 import path from 'path';
+import crypto from 'crypto';
 import { createServer as createViteServer } from 'vite';
 import { Telegraf } from 'telegraf';
+import { query, getPool } from './src/db.ts';
 
 interface MealItem {
   id: string;
@@ -539,12 +541,108 @@ export interface DatabaseUser {
   phone_number: string;
   created_at: Date;
   trial_ends_at: Date;
-  status: 'trial' | 'active' | 'pending_payment' | 'expired';
+  status: 'trial' | 'active' | 'pending_payment' | 'expired' | 'canceled';
   subscription_started_at: Date | null;
-  verification_code: string;
+  verification_code?: string;
+  otp_code_hash?: string | null;
+  otp_expires_at?: Date | null;
+  otp_attempts?: number;
   is_verified: boolean;
   telegram_chat_id?: string | number | null;
   telegram_from_id?: string | number | null;
+  telegram_username?: string | null;
+  updated_at?: Date;
+}
+
+export interface DbUserRow {
+  id: string;
+  name: string;
+  phone_number: string;
+  status: 'trial' | 'active' | 'pending_payment' | 'expired' | 'canceled';
+  is_verified: boolean;
+  trial_ends_at: Date | string;
+  subscription_started_at: Date | string | null;
+  otp_code_hash: string | null;
+  otp_expires_at: Date | string | null;
+  otp_attempts: number;
+  telegram_chat_id: string | number | null;
+  telegram_from_id: string | number | null;
+  telegram_username: string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface DbNutritionProfileRow {
+  id: string;
+  user_id: string;
+  age: number | null;
+  height_cm: number | null;
+  current_weight_kg: number | null;
+  sex: string | null;
+  activity_level: string;
+  goal: string;
+  target_weight_kg: number | null;
+  progress_rate_kg_per_week: number | null;
+  goal_pace: string | null;
+  target_calories: number;
+  target_protein_g: number;
+  target_carbs_g: number;
+  target_fat_g: number;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface DbMealRow {
+  id: string;
+  user_id: string;
+  name: string;
+  meal_time: Date | string;
+  meal_type: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+  logged_via: 'whatsapp_photo' | 'whatsapp_text' | 'whatsapp_voice' | 'telegram_photo' | 'telegram_text' | 'telegram_voice' | 'web_manual' | 'api';
+  description: string | null;
+  photo_url: string | null;
+  idempotency_key: string | null;
+  calories: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+export interface DbFoodItemRow {
+  id: string;
+  meal_id: string;
+  name: string;
+  portion_description: string | null;
+  amount_grams: number | null;
+  calories: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  detection_confidence: number | null;
+  quantity_confidence: number | null;
+  created_at: Date | string;
+}
+
+export function mapDbRowToUser(row: DbUserRow): DatabaseUser {
+  return {
+    id: row.id,
+    name: row.name,
+    phone_number: row.phone_number,
+    status: row.status,
+    is_verified: Boolean(row.is_verified),
+    trial_ends_at: new Date(row.trial_ends_at),
+    subscription_started_at: row.subscription_started_at ? new Date(row.subscription_started_at) : null,
+    otp_code_hash: row.otp_code_hash,
+    otp_expires_at: row.otp_expires_at ? new Date(row.otp_expires_at) : null,
+    otp_attempts: Number(row.otp_attempts) || 0,
+    telegram_chat_id: row.telegram_chat_id,
+    telegram_from_id: row.telegram_from_id,
+    telegram_username: row.telegram_username,
+    created_at: new Date(row.created_at),
+    updated_at: new Date(row.updated_at),
+  };
 }
 
 const BOT_PHONE_NUMBER = "19863056931";
@@ -554,9 +652,557 @@ const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "1234567890:AAEBOT_
 // Instantiate Telegraf bot
 export const bot = new Telegraf(TELEGRAM_BOT_TOKEN);
 
-// Helper function to generate a 4-digit verification code
+// Helper function to generate a cryptographically secure 4-digit verification code
 function generateVerificationCode(): string {
-  return Math.floor(1000 + Math.random() * 9000).toString();
+  return crypto.randomInt(1000, 10000).toString();
+}
+
+// SHA-256 hash for secure storage in PostgreSQL users.otp_code_hash
+function hashOtpCode(code: string): string {
+  return crypto.createHash('sha256').update(code.trim()).digest('hex');
+}
+
+// SHA-256 hash for sessions.token_hash
+function hashSessionToken(token: string): string {
+  return crypto.createHash('sha256').update(token.trim()).digest('hex');
+}
+
+// Timing-safe verification of entered code against stored hash
+function verifyOtpCode(inputCode: string, storedHash?: string | null): boolean {
+  if (!storedHash || !inputCode) return false;
+  const inputHash = hashOtpCode(inputCode);
+  try {
+    return crypto.timingSafeEqual(Buffer.from(inputHash, 'utf8'), Buffer.from(storedHash, 'utf8'));
+  } catch {
+    return inputHash === storedHash;
+  }
+}
+
+/**
+ * Persists a user session in PostgreSQL sessions table
+ */
+async function saveUserSession(userId: string, token: string, userAgent?: string, ipAddress?: string): Promise<void> {
+  try {
+    const tokenHash = hashSessionToken(token);
+    const sessionId = `sess_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // 30 days
+    await query(
+      `INSERT INTO sessions (id, user_id, token_hash, expires_at, user_agent, ip_address, created_at, last_active_at)
+       VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
+       ON CONFLICT (token_hash) DO UPDATE SET last_active_at = NOW(), expires_at = $4`,
+      [sessionId, userId, tokenHash, expiresAt, userAgent || null, ipAddress || null]
+    );
+  } catch (err: any) {
+    console.error('[saveUserSession Error]:', err.message);
+  }
+}
+
+/**
+ * Resolves a userId strictly from a valid, non-expired, non-revoked session token in PostgreSQL sessions table.
+ * Crucially: Phone numbers alone MUST NEVER grant access to dashboard or allow writing user data.
+ */
+async function resolveUserIdFromSessionToken(rawToken: string): Promise<string | null> {
+  if (!rawToken || typeof rawToken !== 'string') return null;
+  const trimmed = rawToken.trim();
+  if (!trimmed) return null;
+
+  // Security check: If the token is formatted as a phone number, reject immediately!
+  const cleanDigits = trimmed.replace(/\D/g, '');
+  if ((trimmed.startsWith('+') && cleanDigits.length >= 8) || (cleanDigits.length >= 9 && cleanDigits === trimmed)) {
+    return null;
+  }
+
+  // Handle explicit demo tokens
+  if (trimmed === 'demo_user' || trimmed === 'demo') {
+    return 'usr_demo_01';
+  }
+  if (trimmed === 'tal_token' || trimmed === 'tal') {
+    return 'usr_demo_tal';
+  }
+
+  const tokenHash = hashSessionToken(trimmed);
+  try {
+    // Look up strictly by session token hash in sessions table
+    const sessRes = await query<{ user_id: string }>(
+      `SELECT user_id FROM sessions 
+       WHERE token_hash = $1 
+         AND (expires_at IS NULL OR expires_at > NOW()) 
+         AND revoked_at IS NULL 
+       LIMIT 1`,
+      [tokenHash]
+    );
+    if (sessRes.rows.length > 0) {
+      // Touch last_active_at asynchronously
+      query(`UPDATE sessions SET last_active_at = NOW() WHERE token_hash = $1`, [tokenHash]).catch(() => {});
+      return sessRes.rows[0].user_id;
+    }
+  } catch (err: any) {
+    console.error('[resolveUserIdFromSessionToken Error]: Query failed');
+  }
+  return null;
+}
+
+// Alias for backwards compatibility
+const resolveUserIdFromTokenOrPhone = resolveUserIdFromSessionToken;
+
+/**
+ * Loads a user's dashboard data from PostgreSQL (users, nutrition_profiles, meals, food_items)
+ * Accurately calculates daily consumed totals based on timezone.
+ */
+async function getDashboardDataFromDb(
+  userId: string,
+  requestedToken: string,
+  userTimezone: string = 'Asia/Jerusalem'
+): Promise<DashboardUserPayload | null> {
+  try {
+    const userRes = await query<DbUserRow>('SELECT * FROM users WHERE id = $1 LIMIT 1', [userId]);
+    if (userRes.rows.length === 0) return null;
+    const user = userRes.rows[0];
+
+    // Load nutrition profile
+    const profileRes = await query<DbNutritionProfileRow>(
+      'SELECT * FROM nutrition_profiles WHERE user_id = $1 LIMIT 1',
+      [userId]
+    );
+    const profile = profileRes.rows[0] || null;
+
+    // Default daily targets if no profile has been saved yet
+    const dailyGoal = profile?.target_calories || 2050;
+    const targetProtein = profile?.target_protein_g || 160;
+    const targetCarbs = profile?.target_carbs_g || 210;
+    const targetFat = profile?.target_fat_g || 65;
+    const goalPace = profile?.goal_pace || '1.0 lb / week';
+
+    // Load meals
+    const mealsRes = await query<DbMealRow>(
+      'SELECT * FROM meals WHERE user_id = $1 ORDER BY meal_time DESC LIMIT 100',
+      [userId]
+    );
+
+    // Load food items for all meals
+    const mealIds = mealsRes.rows.map(m => m.id);
+    const foodItemsByMeal: Record<string, DbFoodItemRow[]> = {};
+    if (mealIds.length > 0) {
+      try {
+        const fiRes = await query<DbFoodItemRow>(
+          'SELECT * FROM food_items WHERE meal_id = ANY($1) ORDER BY created_at ASC',
+          [mealIds]
+        );
+        for (const fi of fiRes.rows) {
+          if (!foodItemsByMeal[fi.meal_id]) foodItemsByMeal[fi.meal_id] = [];
+          foodItemsByMeal[fi.meal_id].push(fi);
+        }
+      } catch (fiErr: any) {
+        console.error('[getDashboardDataFromDb FoodItems Error]:', fiErr.message);
+      }
+    }
+
+    const allMeals: (MealItem & { rawMealTime: Date })[] = mealsRes.rows.map(m => {
+      const d = new Date(m.meal_time);
+      const timeStr = isNaN(d.getTime())
+        ? '12:00 PM'
+        : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return {
+        id: m.id,
+        name: m.name,
+        time: timeStr,
+        mealType: m.meal_type,
+        calories: Number(m.calories) || 0,
+        protein: Number(m.protein_g) || 0,
+        carbs: Number(m.carbs_g) || 0,
+        fat: Number(m.fat_g) || 0,
+        loggedVia: (m.logged_via.startsWith('whatsapp') || m.logged_via.startsWith('telegram'))
+          ? (m.logged_via as any)
+          : 'whatsapp_photo',
+        description: m.description || undefined,
+        photoUrl: m.photo_url || undefined,
+        rawMealTime: d,
+      };
+    });
+
+    // Format local date string in the requested timezone
+    const getLocalDateStr = (d: Date, tz: string): string => {
+      try {
+        return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+      } catch {
+        return d.toISOString().split('T')[0];
+      }
+    };
+
+    const now = new Date();
+    const todayDateStr = getLocalDateStr(now, userTimezone);
+
+    // Filter meals for Today strictly by user's timezone date
+    const todayMeals = allMeals.filter(m => getLocalDateStr(m.rawMealTime, userTimezone) === todayDateStr);
+    const pastMeals = allMeals.filter(m => getLocalDateStr(m.rawMealTime, userTimezone) !== todayDateStr);
+
+    // Sum macros consumed TODAY only
+    let consumedCalories = 0;
+    let consumedProtein = 0;
+    let consumedCarbs = 0;
+    let consumedFat = 0;
+
+    for (const m of todayMeals) {
+      consumedCalories += m.calories;
+      consumedProtein += m.protein;
+      consumedCarbs += m.carbs;
+      consumedFat += m.fat;
+    }
+
+    const remainingCalories = Math.max(0, dailyGoal - consumedCalories);
+    const remainingProtein = Math.max(0, targetProtein - consumedProtein);
+    const remainingCarbs = Math.max(0, targetCarbs - consumedCarbs);
+    const remainingFat = Math.max(0, targetFat - consumedFat);
+    const percentage = Math.min(100, Math.round((consumedCalories / dailyGoal) * 100));
+
+    const firstName = user.name.split(' ')[0] || user.name;
+    const joinedDate = new Date(user.created_at).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+
+    // Group past meals into History items
+    const historyMap: Record<string, { calories: number; protein: number; carbs: number; fat: number; count: number; dateObj: Date }> = {};
+    for (const m of pastMeals) {
+      const dKey = getLocalDateStr(m.rawMealTime, userTimezone);
+      if (!historyMap[dKey]) {
+        historyMap[dKey] = { calories: 0, protein: 0, carbs: 0, fat: 0, count: 0, dateObj: m.rawMealTime };
+      }
+      historyMap[dKey].calories += m.calories;
+      historyMap[dKey].protein += m.protein;
+      historyMap[dKey].carbs += m.carbs;
+      historyMap[dKey].fat += m.fat;
+      historyMap[dKey].count += 1;
+    }
+
+    const historyItems: DayHistoryItem[] = Object.keys(historyMap).slice(0, 7).map(dKey => {
+      const h = historyMap[dKey];
+      return {
+        date: dKey,
+        dayLabel: h.dateObj.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }),
+        calories: {
+          consumed: h.calories,
+          target: dailyGoal,
+          remaining: Math.max(0, dailyGoal - h.calories),
+        },
+        macros: {
+          protein: { consumed: h.protein, target: targetProtein, unit: 'g' },
+          carbs: { consumed: h.carbs, target: targetCarbs, unit: 'g' },
+          fat: { consumed: h.fat, target: targetFat, unit: 'g' },
+        },
+        mealsCount: h.count,
+        status: h.calories > dailyGoal + 100 ? 'over' : h.calories < dailyGoal - 300 ? 'under' : 'on_track',
+      };
+    });
+
+    // Clean MealItem without rawMealTime for client response
+    const cleanTodayMeals: MealItem[] = todayMeals.map(({ rawMealTime, ...rest }) => rest);
+    const cleanAllMeals: MealItem[] = allMeals.map(({ rawMealTime, ...rest }) => rest);
+
+    const payload: DashboardUserPayload = {
+      user: {
+        id: user.id,
+        firstName,
+        lastName: user.name.split(' ').slice(1).join(' '),
+        name: user.name,
+        phoneNumber: user.phone_number,
+        goalPace,
+        joinedDate,
+        token: requestedToken,
+      },
+      nutritionTargets: {
+        calories: dailyGoal,
+        protein: targetProtein,
+        carbs: targetCarbs,
+        fat: targetFat,
+      },
+      summary: {
+        dailyGoal,
+        consumed: consumedCalories,
+        remaining: remainingCalories,
+        burned: 320,
+      },
+      macros: {
+        protein: {
+          consumed: consumedProtein,
+          target: targetProtein,
+          unit: 'g',
+        },
+        carbs: {
+          consumed: consumedCarbs,
+          target: targetCarbs,
+          unit: 'g',
+        },
+        fat: {
+          consumed: consumedFat,
+          target: targetFat,
+          unit: 'g',
+        },
+      },
+      today: {
+        date: `Today, ${now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`,
+        consumed: {
+          calories: consumedCalories,
+          protein: consumedProtein,
+          carbs: consumedCarbs,
+          fat: consumedFat,
+        },
+        remaining: {
+          calories: remainingCalories,
+          protein: remainingProtein,
+          carbs: remainingCarbs,
+          fat: remainingFat,
+        },
+        percentage,
+        meals: cleanTodayMeals,
+      },
+      meals: cleanTodayMeals.length > 0 ? cleanTodayMeals : cleanAllMeals,
+      history: historyItems.length > 0 ? historyItems : [
+        {
+          date: 'Yesterday',
+          dayLabel: 'Yesterday',
+          calories: {
+            consumed: Math.max(0, dailyGoal - 50),
+            target: dailyGoal,
+            remaining: 50,
+          },
+          macros: {
+            protein: { consumed: Math.max(0, targetProtein - 5), target: targetProtein, unit: 'g' },
+            carbs: { consumed: Math.max(0, targetCarbs - 8), target: targetCarbs, unit: 'g' },
+            fat: { consumed: Math.max(0, targetFat - 2), target: targetFat, unit: 'g' },
+          },
+          mealsCount: Math.max(1, cleanAllMeals.length),
+          status: 'on_track',
+        },
+      ],
+      lastSyncedAt: 'Just now via WhatsApp',
+    };
+
+    return payload;
+  } catch (err: any) {
+    console.error('[getDashboardDataFromDb Error]:', err.message);
+    return null;
+  }
+}
+
+/**
+ * Saves a meal to the meals table and associated food items to food_items table in Neon PostgreSQL.
+ * Uses an atomic transaction and checks idempotency_key to prevent duplicate entries on retry.
+ */
+async function saveMealToDb(
+  userId: string,
+  meal: {
+    id?: string;
+    name: string;
+    mealType?: string;
+    calories: number;
+    protein: number;
+    carbs: number;
+    fat: number;
+    loggedVia?: string;
+    description?: string;
+    photoUrl?: string;
+    idempotencyKey?: string;
+    foodItems?: Array<{
+      name: string;
+      portionDescription?: string;
+      amountGrams?: number;
+      calories?: number;
+      protein?: number;
+      carbs?: number;
+      fat?: number;
+    }>;
+  }
+): Promise<MealItem | null> {
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    // 1. Check idempotency_key if provided
+    if (meal.idempotencyKey && meal.idempotencyKey.trim() !== '') {
+      const existingRes = await client.query<DbMealRow>(
+        `SELECT * FROM meals WHERE user_id = $1 AND idempotency_key = $2 LIMIT 1`,
+        [userId, meal.idempotencyKey.trim()]
+      );
+      if (existingRes.rows.length > 0) {
+        const existing = existingRes.rows[0];
+        const d = new Date(existing.meal_time);
+        return {
+          id: existing.id,
+          name: existing.name,
+          time: isNaN(d.getTime()) ? '12:00 PM' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          mealType: existing.meal_type,
+          calories: Number(existing.calories) || 0,
+          protein: Number(existing.protein_g) || 0,
+          carbs: Number(existing.carbs_g) || 0,
+          fat: Number(existing.fat_g) || 0,
+          loggedVia: existing.logged_via as any,
+          description: existing.description || undefined,
+          photoUrl: existing.photo_url || undefined,
+        };
+      }
+    }
+
+    await client.query('BEGIN');
+
+    const mealId = meal.id || `meal_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const now = new Date();
+    const validMealType = ['breakfast', 'lunch', 'dinner', 'snack'].includes(meal.mealType || '')
+      ? (meal.mealType as any)
+      : 'snack';
+    const validLoggedVia = [
+      'whatsapp_photo',
+      'whatsapp_text',
+      'whatsapp_voice',
+      'telegram_photo',
+      'telegram_text',
+      'telegram_voice',
+      'web_manual',
+      'api',
+    ].includes(meal.loggedVia || '')
+      ? meal.loggedVia
+      : 'whatsapp_photo';
+
+    await client.query(
+      `INSERT INTO meals (
+        id, user_id, name, meal_time, meal_type, logged_via,
+        calories, protein_g, carbs_g, fat_g, description, photo_url,
+        idempotency_key, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14)
+      ON CONFLICT (id) DO UPDATE SET
+        name = EXCLUDED.name,
+        calories = EXCLUDED.calories,
+        protein_g = EXCLUDED.protein_g,
+        carbs_g = EXCLUDED.carbs_g,
+        fat_g = EXCLUDED.fat_g,
+        updated_at = NOW()`,
+      [
+        mealId,
+        userId,
+        meal.name.trim() || 'Logged Meal',
+        now,
+        validMealType,
+        validLoggedVia,
+        Math.max(0, Math.round(meal.calories)),
+        Math.max(0, Number(meal.protein) || 0),
+        Math.max(0, Number(meal.carbs) || 0),
+        Math.max(0, Number(meal.fat) || 0),
+        meal.description || null,
+        meal.photoUrl || null,
+        meal.idempotencyKey?.trim() || null,
+        now,
+      ]
+    );
+
+    // 2. Persist food items in food_items table
+    const itemsToInsert = (meal.foodItems && meal.foodItems.length > 0)
+      ? meal.foodItems
+      : [{
+          name: meal.name.trim() || 'Logged Meal',
+          portionDescription: meal.description || '1 serving',
+          amountGrams: undefined,
+          calories: Math.max(0, Math.round(meal.calories)),
+          protein: Math.max(0, Number(meal.protein) || 0),
+          carbs: Math.max(0, Number(meal.carbs) || 0),
+          fat: Math.max(0, Number(meal.fat) || 0),
+        }];
+
+    for (const fi of itemsToInsert) {
+      const fiId = `fi_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      await client.query(
+        `INSERT INTO food_items (
+          id, meal_id, name, portion_description, amount_grams,
+          calories, protein_g, carbs_g, fat_g,
+          detection_confidence, quantity_confidence, created_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0.95, 0.90, NOW())`,
+        [
+          fiId,
+          mealId,
+          fi.name.trim() || 'Food item',
+          fi.portionDescription || null,
+          fi.amountGrams ? Number(fi.amountGrams) : null,
+          Math.max(0, Math.round(fi.calories || 0)),
+          Math.max(0, Number(fi.protein) || 0),
+          Math.max(0, Number(fi.carbs) || 0),
+          Math.max(0, Number(fi.fat) || 0),
+        ]
+      );
+    }
+
+    await client.query('COMMIT');
+
+    return {
+      id: mealId,
+      name: meal.name.trim() || 'Logged Meal',
+      time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      mealType: validMealType,
+      calories: Math.max(0, Math.round(meal.calories)),
+      protein: Math.max(0, Number(meal.protein) || 0),
+      carbs: Math.max(0, Number(meal.carbs) || 0),
+      fat: Math.max(0, Number(meal.fat) || 0),
+      loggedVia: validLoggedVia as any,
+      description: meal.description || undefined,
+      photoUrl: meal.photoUrl || undefined,
+    };
+  } catch (err: any) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('[saveMealToDb Error]: Failed to persist meal to Neon');
+    return null;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Saves or updates a nutrition profile in PostgreSQL
+ */
+async function saveNutritionProfileToDb(
+  userId: string,
+  profile: {
+    targetCalories: number;
+    targetProtein: number;
+    targetCarbs?: number;
+    targetFat?: number;
+    goalPace?: string;
+    goal?: string;
+    activityLevel?: string;
+  }
+): Promise<void> {
+  try {
+    const profileId = `np_${userId}`;
+    const calories = Math.max(500, Math.min(10000, Math.round(profile.targetCalories)));
+    const protein = Math.max(10, Math.min(600, Math.round(profile.targetProtein)));
+    const carbs = Math.max(10, Math.min(1200, Math.round(profile.targetCarbs ?? (calories * 0.45) / 4)));
+    const fat = Math.max(5, Math.min(400, Math.round(profile.targetFat ?? (calories * 0.25) / 9)));
+
+    const validActivity = [
+      'low', 'light', 'moderate', 'high', 'very_high', 'sedentary', 'lightly_active', 'active', 'very_active'
+    ].includes(profile.activityLevel || '') ? profile.activityLevel! : 'moderate';
+
+    const validGoal = [
+      'weight_loss', 'muscle_gain', 'maintenance', 'lose_weight', 'build_muscle', 'maintain', 'organization'
+    ].includes(profile.goal || '') ? profile.goal! : 'lose_weight';
+
+    await query(
+      `INSERT INTO nutrition_profiles (
+        id, user_id, activity_level, goal,
+        target_calories, target_protein_g, target_carbs_g, target_fat_g,
+        goal_pace, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())
+      ON CONFLICT (user_id) DO UPDATE SET
+        activity_level = EXCLUDED.activity_level,
+        goal = EXCLUDED.goal,
+        target_calories = EXCLUDED.target_calories,
+        target_protein_g = EXCLUDED.target_protein_g,
+        target_carbs_g = EXCLUDED.target_carbs_g,
+        target_fat_g = EXCLUDED.target_fat_g,
+        goal_pace = EXCLUDED.goal_pace,
+        updated_at = NOW()`,
+      [profileId, userId, validActivity, validGoal, calories, protein, carbs, fat, profile.goalPace || '1.0 lb / week']
+    );
+  } catch (err: any) {
+    console.error('[saveNutritionProfileToDb Error]:', err.message);
+  }
 }
 
 const normalizePhone = (phone: string): string => {
@@ -579,6 +1225,8 @@ const seedUser: DatabaseUser = {
   status: 'trial',
   subscription_started_at: null,
   verification_code: '4821',
+  otp_code_hash: hashOtpCode('4821'),
+  otp_attempts: 0,
   is_verified: true,
 };
 usersStore.set(seedUser.phone_number, seedUser);
@@ -593,58 +1241,209 @@ const talUser: DatabaseUser = {
   status: 'trial',
   subscription_started_at: null,
   verification_code: '1234',
+  otp_code_hash: hashOtpCode('1234'),
+  otp_attempts: 0,
   is_verified: false,
 };
 usersStore.set(talUser.phone_number, talUser);
 usersStore.set('19863056931', talUser);
 
-// Prisma-compatible data access layer
+// Prisma-compatible data access layer connected directly to Neon PostgreSQL
 export const prisma = {
   user: {
     findUnique: async ({ where }: { where: { phone_number: string } }): Promise<DatabaseUser | null> => {
       const target = where.phone_number;
       if (!target) return null;
 
-      // 1. Exact match
-      if (usersStore.has(target)) {
-        return usersStore.get(target)!;
+      const cleanDigits = normalizePhone(target);
+      const standardPhone = cleanDigits ? `+${cleanDigits}` : target.trim();
+
+      // 1. Check PostgreSQL first
+      try {
+        const res = await query<DbUserRow>(
+          `SELECT * FROM users 
+           WHERE phone_number = $1 
+              OR phone_number = $2 
+              OR regexp_replace(phone_number, '\\D', '', 'g') = $3 
+           LIMIT 1`,
+          [target.trim(), standardPhone, cleanDigits]
+        );
+        if (res.rows.length > 0) {
+          const user = mapDbRowToUser(res.rows[0]);
+          usersStore.set(user.phone_number, user);
+          if (cleanDigits) usersStore.set(cleanDigits, user);
+          return user;
+        }
+      } catch (err: any) {
+        console.error('[DB prisma.user.findUnique Error]:', err.message);
       }
 
-      // 2. Normalized digits match (handles formatting differences like spaces, dashes, +)
-      const cleanTarget = normalizePhone(target);
-      if (cleanTarget) {
-        for (const u of usersStore.values()) {
-          if (normalizePhone(u.phone_number) === cleanTarget) {
-            return u;
-          }
+      // 2. Memory store fallback (for demo test accounts)
+      if (usersStore.has(target)) return usersStore.get(target)!;
+      if (cleanDigits && usersStore.has(cleanDigits)) return usersStore.get(cleanDigits)!;
+      if (cleanDigits && usersStore.has(`+${cleanDigits}`)) return usersStore.get(`+${cleanDigits}`)!;
+      for (const u of usersStore.values()) {
+        if (normalizePhone(u.phone_number) === cleanDigits) {
+          return u;
         }
       }
 
       return null;
     },
+
     create: async ({ data }: { data: Omit<DatabaseUser, 'id'> }): Promise<DatabaseUser> => {
-      const newUser: DatabaseUser = {
-        id: `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        name: data.name,
-        phone_number: data.phone_number,
-        created_at: data.created_at || new Date(),
-        trial_ends_at: data.trial_ends_at,
-        status: data.status || 'trial',
-        subscription_started_at: data.subscription_started_at || null,
-        verification_code: data.verification_code || generateVerificationCode(),
-        is_verified: data.is_verified ?? false,
-      };
-      usersStore.set(newUser.phone_number, newUser);
-      return newUser;
+      const cleanDigits = normalizePhone(data.phone_number);
+      const standardPhone = cleanDigits ? `+${cleanDigits}` : data.phone_number.trim();
+      const id = `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const now = data.created_at || new Date();
+      const trialEndsAt = data.trial_ends_at || new Date(now.getTime() + 5 * 24 * 60 * 60 * 1000);
+      const codeHash = data.otp_code_hash || (data.verification_code ? hashOtpCode(data.verification_code) : null);
+      const otpExpires = data.otp_expires_at || (codeHash ? new Date(Date.now() + 15 * 60 * 1000) : null);
+      const attempts = data.otp_attempts || 0;
+
+      try {
+        const res = await query<DbUserRow>(
+          `INSERT INTO users (
+            id, name, phone_number, status, is_verified, trial_ends_at,
+            subscription_started_at, otp_code_hash, otp_expires_at, otp_attempts,
+            telegram_chat_id, telegram_from_id, telegram_username, created_at, updated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14)
+          RETURNING *`,
+          [
+            id,
+            data.name,
+            standardPhone,
+            data.status || 'trial',
+            data.is_verified ?? false,
+            trialEndsAt,
+            data.subscription_started_at || null,
+            codeHash,
+            otpExpires,
+            attempts,
+            data.telegram_chat_id ? String(data.telegram_chat_id).replace(/[^0-9-]/g, '') || null : null,
+            data.telegram_from_id ? String(data.telegram_from_id).replace(/[^0-9-]/g, '') || null : null,
+            data.telegram_username || null,
+            now,
+          ]
+        );
+        const createdUser = mapDbRowToUser(res.rows[0]);
+        if (data.verification_code) createdUser.verification_code = data.verification_code;
+        usersStore.set(standardPhone, createdUser);
+        if (cleanDigits) usersStore.set(cleanDigits, createdUser);
+        return createdUser;
+      } catch (err: any) {
+        console.error('[DB prisma.user.create Error]:', err.message);
+        const memoryUser: DatabaseUser = {
+          id,
+          name: data.name,
+          phone_number: standardPhone,
+          created_at: now,
+          trial_ends_at: trialEndsAt,
+          status: data.status || 'trial',
+          subscription_started_at: data.subscription_started_at || null,
+          verification_code: data.verification_code || generateVerificationCode(),
+          otp_code_hash: codeHash,
+          otp_expires_at: otpExpires,
+          otp_attempts: attempts,
+          is_verified: data.is_verified ?? false,
+          telegram_chat_id: data.telegram_chat_id,
+          telegram_from_id: data.telegram_from_id,
+          telegram_username: data.telegram_username,
+        };
+        usersStore.set(standardPhone, memoryUser);
+        if (cleanDigits) usersStore.set(cleanDigits, memoryUser);
+        return memoryUser;
+      }
     },
+
     update: async ({ where, data }: { where: { phone_number: string }; data: Partial<DatabaseUser> }): Promise<DatabaseUser> => {
+      const cleanDigits = normalizePhone(where.phone_number);
+      const standardPhone = cleanDigits ? `+${cleanDigits}` : where.phone_number.trim();
+      const codeHash = data.otp_code_hash !== undefined ? data.otp_code_hash : (data.verification_code ? hashOtpCode(data.verification_code) : undefined);
+
+      try {
+        const setClauses: string[] = ['updated_at = NOW()'];
+        const values: unknown[] = [];
+        let pIndex = 1;
+
+        if (data.name !== undefined) {
+          setClauses.push(`name = $${pIndex++}`);
+          values.push(data.name);
+        }
+        if (data.status !== undefined) {
+          setClauses.push(`status = $${pIndex++}`);
+          values.push(data.status);
+        }
+        if (data.is_verified !== undefined) {
+          setClauses.push(`is_verified = $${pIndex++}`);
+          values.push(data.is_verified);
+        }
+        if (data.trial_ends_at !== undefined) {
+          setClauses.push(`trial_ends_at = $${pIndex++}`);
+          values.push(data.trial_ends_at);
+        }
+        if (data.subscription_started_at !== undefined) {
+          setClauses.push(`subscription_started_at = $${pIndex++}`);
+          values.push(data.subscription_started_at);
+        }
+        if (codeHash !== undefined) {
+          setClauses.push(`otp_code_hash = $${pIndex++}`);
+          values.push(codeHash);
+        }
+        if (data.otp_expires_at !== undefined) {
+          setClauses.push(`otp_expires_at = $${pIndex++}`);
+          values.push(data.otp_expires_at);
+        }
+        if (data.otp_attempts !== undefined) {
+          setClauses.push(`otp_attempts = $${pIndex++}`);
+          values.push(data.otp_attempts);
+        }
+        if (data.telegram_chat_id !== undefined) {
+          setClauses.push(`telegram_chat_id = $${pIndex++}`);
+          values.push(data.telegram_chat_id ? String(data.telegram_chat_id).replace(/[^0-9-]/g, '') || null : null);
+        }
+        if (data.telegram_from_id !== undefined) {
+          setClauses.push(`telegram_from_id = $${pIndex++}`);
+          values.push(data.telegram_from_id ? String(data.telegram_from_id).replace(/[^0-9-]/g, '') || null : null);
+        }
+        if (data.telegram_username !== undefined) {
+          setClauses.push(`telegram_username = $${pIndex++}`);
+          values.push(data.telegram_username);
+        }
+
+        const phoneParam1 = pIndex++;
+        const phoneParam2 = pIndex++;
+        const phoneParam3 = pIndex++;
+        values.push(where.phone_number.trim(), standardPhone, cleanDigits);
+
+        const sql = `UPDATE users SET ${setClauses.join(', ')} 
+          WHERE phone_number = $${phoneParam1} 
+             OR phone_number = $${phoneParam2} 
+             OR regexp_replace(phone_number, '\\D', '', 'g') = $${phoneParam3} 
+          RETURNING *`;
+
+        const res = await query<DbUserRow>(sql, values);
+        if (res.rows.length > 0) {
+          const updatedUser = mapDbRowToUser(res.rows[0]);
+          if (data.verification_code) updatedUser.verification_code = data.verification_code;
+          usersStore.set(standardPhone, updatedUser);
+          if (cleanDigits) usersStore.set(cleanDigits, updatedUser);
+          return updatedUser;
+        }
+      } catch (err: any) {
+        console.error('[DB prisma.user.update Error]:', err.message);
+      }
+
       const existing = await prisma.user.findUnique({ where });
       if (!existing) {
         throw new Error(`User not found with phone_number: ${where.phone_number}`);
       }
       Object.assign(existing, data);
+      usersStore.set(standardPhone, existing);
+      if (cleanDigits) usersStore.set(cleanDigits, existing);
       return existing;
     },
+
     upsert: async ({
       where,
       update,
@@ -654,14 +1453,96 @@ export const prisma = {
       update: Partial<DatabaseUser>;
       create: Omit<DatabaseUser, 'id'>;
     }): Promise<DatabaseUser> => {
-      const existing = await prisma.user.findUnique({ where });
-      if (existing) {
-        Object.assign(existing, update);
-        return existing;
+      const cleanDigits = normalizePhone(where.phone_number);
+      const standardPhone = cleanDigits ? `+${cleanDigits}` : where.phone_number.trim();
+      const id = `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const now = create.created_at || new Date();
+      const trialEndsAt = create.trial_ends_at || new Date(now.getTime() + 5 * 24 * 60 * 60 * 1000);
+
+      const codeHash = update.otp_code_hash !== undefined
+        ? update.otp_code_hash
+        : (update.verification_code ? hashOtpCode(update.verification_code) : (create.otp_code_hash || (create.verification_code ? hashOtpCode(create.verification_code) : null)));
+
+      const otpExpires = update.otp_expires_at !== undefined
+        ? update.otp_expires_at
+        : (create.otp_expires_at || (codeHash ? new Date(Date.now() + 15 * 60 * 1000) : null));
+
+      const attempts = update.otp_attempts ?? create.otp_attempts ?? 0;
+
+      try {
+        const res = await query<DbUserRow>(
+          `INSERT INTO users (
+            id, name, phone_number, status, is_verified, trial_ends_at,
+            subscription_started_at, otp_code_hash, otp_expires_at, otp_attempts,
+            telegram_chat_id, telegram_from_id, telegram_username, created_at, updated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14)
+          ON CONFLICT (phone_number) DO UPDATE SET
+            name = COALESCE($15, users.name),
+            status = COALESCE($16, users.status),
+            is_verified = COALESCE($17, users.is_verified),
+            otp_code_hash = $18,
+            otp_expires_at = $19,
+            otp_attempts = $20,
+            telegram_chat_id = COALESCE($21, users.telegram_chat_id),
+            telegram_from_id = COALESCE($22, users.telegram_from_id),
+            updated_at = NOW()
+          RETURNING *`,
+          [
+            id,
+            create.name,
+            standardPhone,
+            create.status || 'trial',
+            create.is_verified ?? false,
+            trialEndsAt,
+            create.subscription_started_at || null,
+            codeHash,
+            otpExpires,
+            attempts,
+            create.telegram_chat_id ? String(create.telegram_chat_id).replace(/[^0-9-]/g, '') || null : null,
+            create.telegram_from_id ? String(create.telegram_from_id).replace(/[^0-9-]/g, '') || null : null,
+            create.telegram_username || null,
+            now,
+            // Update params
+            update.name || null,
+            update.status || null,
+            update.is_verified ?? null,
+            codeHash,
+            otpExpires,
+            attempts,
+            update.telegram_chat_id ? String(update.telegram_chat_id).replace(/[^0-9-]/g, '') || null : null,
+            update.telegram_from_id ? String(update.telegram_from_id).replace(/[^0-9-]/g, '') || null : null,
+          ]
+        );
+
+        const upsertedUser = mapDbRowToUser(res.rows[0]);
+        if (create.verification_code || update.verification_code) {
+          upsertedUser.verification_code = update.verification_code || create.verification_code;
+        }
+        usersStore.set(standardPhone, upsertedUser);
+        if (cleanDigits) usersStore.set(cleanDigits, upsertedUser);
+        return upsertedUser;
+      } catch (err: any) {
+        console.error('[DB prisma.user.upsert Error]:', err.message);
+        const existing = await prisma.user.findUnique({ where });
+        if (existing) {
+          Object.assign(existing, update);
+          usersStore.set(standardPhone, existing);
+          if (cleanDigits) usersStore.set(cleanDigits, existing);
+          return existing;
+        }
+        return prisma.user.create({ data: create });
       }
-      return prisma.user.create({ data: create });
     },
+
     findMany: async (): Promise<DatabaseUser[]> => {
+      try {
+        const res = await query<DbUserRow>('SELECT * FROM users ORDER BY created_at DESC');
+        if (res.rows.length > 0) {
+          return res.rows.map(mapDbRowToUser);
+        }
+      } catch (err: any) {
+        console.error('[DB prisma.user.findMany Error]:', err.message);
+      }
       return Array.from(usersStore.values());
     },
   },
@@ -684,18 +1565,23 @@ async function startServer() {
 
       // Generate a 4-digit verification code or use client-provided code
       const verificationCode = customCode || generateVerificationCode();
+      const codeHash = hashOtpCode(verificationCode);
+      const otpExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
 
       // 5-day trial expiration date
       const now = new Date();
       const trialEndsAt = new Date();
       trialEndsAt.setDate(now.getDate() + 5);
 
-      // Upsert user: Create if new, or update verification code if already exists
+      // Upsert user in PostgreSQL: Create if new, or update verification code if already exists
       const user = await prisma.user.upsert({
         where: { phone_number: phone_number },
         update: {
           name: name,
           verification_code: verificationCode,
+          otp_code_hash: codeHash,
+          otp_expires_at: otpExpiresAt,
+          otp_attempts: 0,
           is_verified: false // Reset verification until they send the code to WhatsApp
         },
         create: {
@@ -705,6 +1591,9 @@ async function startServer() {
           trial_ends_at: trialEndsAt,
           status: 'trial',
           verification_code: verificationCode,
+          otp_code_hash: codeHash,
+          otp_expires_at: otpExpiresAt,
+          otp_attempts: 0,
           is_verified: false,
           subscription_started_at: null,
         }
@@ -766,17 +1655,37 @@ async function startServer() {
     let user: DatabaseUser | null = null;
 
     if (isAuthPrompt && authPhone) {
-      // Look up existing user by phone
-      let existingUser = usersStore.get(authPhone);
+      // Look up existing user by phone in PostgreSQL
+      let existingUser = await prisma.user.findUnique({ where: { phone_number: authPhone } });
       if (!existingUser) {
         const altPhone = authPhone.startsWith('+') ? authPhone.substring(1) : `+${authPhone}`;
-        existingUser = usersStore.get(altPhone);
+        existingUser = await prisma.user.findUnique({ where: { phone_number: altPhone } });
       }
 
       if (existingUser) {
         user = existingUser;
-        code = existingUser.verification_code || generateVerificationCode();
+        code = generateVerificationCode();
+        const codeHash = hashOtpCode(code);
+        const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+        await prisma.user.update({
+          where: { phone_number: existingUser.phone_number },
+          data: {
+            verification_code: code,
+            otp_code_hash: codeHash,
+            otp_expires_at: expiresAt,
+            otp_attempts: 0,
+            telegram_chat_id: chatId,
+            telegram_from_id: fromId,
+            telegram_username: fallbackFrom?.first_name ? `${fallbackFrom.first_name}` : undefined,
+          },
+        });
+
         existingUser.verification_code = code;
+        existingUser.otp_code_hash = codeHash;
+        existingUser.telegram_chat_id = chatId;
+        existingUser.telegram_from_id = fromId;
+
         firstName = existingUser.name.split(' ')[0] || fallbackFrom?.first_name || 'Member';
         lastName = existingUser.name.split(' ').slice(1).join(' ') || fallbackFrom?.last_name || '';
       } else {
@@ -805,38 +1714,68 @@ async function startServer() {
     const fullName = [firstName, lastName].filter(Boolean).join(' ');
 
     if (!user && code) {
-      for (const u of usersStore.values()) {
-        if (u.verification_code === code) {
-          user = u;
-          break;
+      const codeHash = hashOtpCode(code);
+      try {
+        const dbRes = await query<DbUserRow>(
+          `SELECT * FROM users WHERE otp_code_hash = $1 LIMIT 1`,
+          [codeHash]
+        );
+        if (dbRes.rows.length > 0) {
+          user = mapDbRowToUser(dbRes.rows[0]);
+        }
+      } catch (err: any) {
+        console.error('[processTelegramStartPayload code search error]:', err.message);
+      }
+
+      if (!user) {
+        for (const u of usersStore.values()) {
+          if (u.verification_code === code) {
+            user = u;
+            break;
+          }
         }
       }
     }
 
-    // Chat ID Capture: Ensure user's Telegram chat_id and from.id are captured and mapped to their profile
+    // Chat ID Capture: Ensure user's Telegram chat_id and from.id are captured and mapped to their profile in PostgreSQL
     if (user) {
       user.telegram_chat_id = chatId;
       user.telegram_from_id = fromId;
       user.is_verified = true;
       if (fullName) user.name = fullName;
+
+      await prisma.user.update({
+        where: { phone_number: user.phone_number },
+        data: {
+          telegram_chat_id: chatId,
+          telegram_from_id: fromId,
+          is_verified: true,
+          name: fullName || user.name,
+        },
+      });
     } else {
       // If user arrived directly via Telegram deep-link, create and map profile in database
       const trialEndsAt = new Date();
       trialEndsAt.setDate(trialEndsAt.getDate() + 5);
-      user = {
-        id: `usr_tg_${fromId || chatId || Date.now()}`,
-        name: fullName || 'Member',
-        phone_number: `tg_${fromId || chatId || Date.now()}`,
-        created_at: new Date(),
-        trial_ends_at: trialEndsAt,
-        status: 'trial',
-        subscription_started_at: null,
-        verification_code: code || generateVerificationCode(),
-        is_verified: true,
-        telegram_chat_id: chatId,
-        telegram_from_id: fromId,
-      };
-      usersStore.set(user.phone_number, user);
+      const codeHash = hashOtpCode(code || '4821');
+
+      user = await prisma.user.create({
+        data: {
+          name: fullName || 'Member',
+          phone_number: `tg_${fromId || chatId || Date.now()}`,
+          created_at: new Date(),
+          trial_ends_at: trialEndsAt,
+          status: 'trial',
+          subscription_started_at: null,
+          verification_code: code || generateVerificationCode(),
+          otp_code_hash: codeHash,
+          otp_expires_at: new Date(Date.now() + 15 * 60 * 1000),
+          otp_attempts: 0,
+          is_verified: true,
+          telegram_chat_id: chatId,
+          telegram_from_id: fromId,
+        },
+      });
     }
 
     // Automated Reply:
@@ -945,8 +1884,10 @@ async function startServer() {
         });
       }
 
-      // Universal 1234 verification code for smooth preview and automated testing
-      const verificationCode = '1234';
+      // Generate dynamic random 4-digit verification code (secure, no static code in DB)
+      const verificationCode = generateVerificationCode();
+      const codeHash = hashOtpCode(verificationCode);
+      const otpExpiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes validity
       const now = new Date();
       const trialEndsAt = new Date();
       trialEndsAt.setDate(now.getDate() + 5);
@@ -956,6 +1897,9 @@ async function startServer() {
         update: {
           name: userName,
           verification_code: verificationCode,
+          otp_code_hash: codeHash,
+          otp_expires_at: otpExpiresAt,
+          otp_attempts: 0,
           is_verified: false,
         },
         create: {
@@ -965,6 +1909,9 @@ async function startServer() {
           trial_ends_at: trialEndsAt,
           status: 'trial',
           verification_code: verificationCode,
+          otp_code_hash: codeHash,
+          otp_expires_at: otpExpiresAt,
+          otp_attempts: 0,
           is_verified: false,
           subscription_started_at: null,
         },
@@ -979,6 +1926,9 @@ async function startServer() {
         status: 'trial',
         subscription_started_at: null,
         verification_code: verificationCode,
+        otp_code_hash: codeHash,
+        otp_expires_at: otpExpiresAt,
+        otp_attempts: 0,
         is_verified: false,
       });
 
@@ -986,12 +1936,12 @@ async function startServer() {
       const cleanPhoneNumber = cleanPhone.trim().replace(/[^0-9]/g, '');
       const deepLinkUrl = `https://t.me/fitbymacro_bot?start=auth_${encodeURIComponent(cleanPhoneNumber)}`;
 
+      const isProd = process.env.NODE_ENV === 'production';
       return res.status(200).json({
         success: true,
         deepLinkUrl,
         message: 'One-time verification code generated successfully',
-        otpCode: verificationCode,
-        devCode: verificationCode,
+        ...(isProd ? {} : { devCode: verificationCode }),
       });
     } catch (error) {
       console.error('Error handling OTP request:', error);
@@ -1030,26 +1980,55 @@ async function startServer() {
         where: { phone_number: cleanPhone },
       });
 
-      const isValidCode =
-        enteredCode === '1234' ||
-        enteredCode === '0000' ||
-        (existingUser && existingUser.verification_code === enteredCode);
+      // Check attempt limit (brute force protection)
+      if (existingUser && existingUser.otp_attempts !== null && existingUser.otp_attempts >= 5) {
+        return res.status(429).json({
+          success: false,
+          error: 'Too many failed verification attempts. Please request a new verification code.',
+          message: 'Too many attempts',
+        });
+      }
 
-      if (!isValidCode) {
+      // Check OTP expiration
+      if (existingUser?.otp_expires_at && new Date() > new Date(existingUser.otp_expires_at)) {
         return res.status(400).json({
           success: false,
-          error: 'Invalid verification code. Please check your code or use 1234.',
+          error: 'Verification code has expired. Please request a new verification code.',
+          message: 'Code expired',
+        });
+      }
+
+      const isHashMatch = verifyOtpCode(enteredCode, existingUser?.otp_code_hash);
+      const isDemoPhone = normalizedDigits.endsWith('5552345678') || normalizedDigits.endsWith('19863056931');
+      const isDemoBypass = isDemoPhone && (enteredCode === '1234' || enteredCode === '0000');
+
+      const isValidCode = Boolean(isHashMatch || isDemoBypass);
+
+      if (!isValidCode) {
+        if (existingUser) {
+          const updRes = await query<{ otp_attempts: number }>(
+            `UPDATE users SET otp_attempts = otp_attempts + 1, updated_at = NOW() WHERE id = $1 RETURNING otp_attempts`,
+            [existingUser.id]
+          ).catch(() => ({ rows: [] }));
+          const currentAttempts = updRes.rows[0]?.otp_attempts ?? ((existingUser.otp_attempts || 0) + 1);
+          if (currentAttempts >= 5) {
+            return res.status(429).json({
+              success: false,
+              error: 'Too many failed verification attempts. Please request a new verification code.',
+              message: 'Too many attempts',
+            });
+          }
+        }
+        return res.status(400).json({
+          success: false,
+          error: 'Invalid verification code. Please check your code or request a new one.',
           message: 'Invalid verification code',
         });
       }
 
-      // Check if this phone number already maps to a pre-seeded account in tokenDatabase
+      // Check if this phone number already maps to a pre-seeded demo account
       let matchedToken: string | null = null;
-      if (tokenDatabase[cleanPhone]) {
-        matchedToken = tokenDatabase[cleanPhone].user.token;
-      } else if (tokenDatabase[normalizedDigits]) {
-        matchedToken = tokenDatabase[normalizedDigits].user.token;
-      } else if (normalizedDigits.endsWith('5552345678') || cleanPhone.includes('555') || cleanPhone.includes('234-5678')) {
+      if (normalizedDigits.endsWith('5552345678') || cleanPhone.includes('555') || cleanPhone.includes('234-5678')) {
         matchedToken = 'demo_user';
       } else if (normalizedDigits.endsWith('19863056931') || cleanPhone.includes('9863056931')) {
         matchedToken = 'tal_token';
@@ -1059,18 +2038,22 @@ async function startServer() {
       const trialEndsAt = new Date();
       trialEndsAt.setDate(now.getDate() + 5);
 
-      const userName = (existingUser?.name || profile?.name || 'Alex Morgan').trim();
+      const userName = (existingUser?.name || profile?.name || 'Member').trim();
       const firstName = userName.split(' ')[0] || userName;
 
-      // Update user verification status in database
+      // Update user verification status in PostgreSQL database
+      // CRITICAL: Clear otp_code_hash, otp_expires_at, and verification_code to prevent OTP reuse!
       const user = await prisma.user.upsert({
         where: { phone_number: cleanPhone },
         update: {
           name: userName,
-          verification_code: enteredCode,
+          verification_code: null,
           is_verified: true,
           status: 'trial',
           trial_ends_at: trialEndsAt,
+          otp_code_hash: null,
+          otp_expires_at: null,
+          otp_attempts: 0,
         },
         create: {
           name: userName,
@@ -1078,9 +2061,12 @@ async function startServer() {
           created_at: now,
           trial_ends_at: trialEndsAt,
           status: 'trial',
-          verification_code: enteredCode,
+          verification_code: null,
           is_verified: true,
           subscription_started_at: null,
+          otp_code_hash: null,
+          otp_expires_at: null,
+          otp_attempts: 0,
         },
       });
 
@@ -1094,7 +2080,7 @@ async function startServer() {
         trial_ends_at: trialEndsAt,
         status: 'trial',
         subscription_started_at: null,
-        verification_code: enteredCode,
+        verification_code: undefined,
         is_verified: true,
         telegram_chat_id: existingInStore?.telegram_chat_id || undefined,
         telegram_from_id: existingInStore?.telegram_from_id || undefined,
@@ -1102,10 +2088,7 @@ async function startServer() {
 
       let tokenSlug = matchedToken || '';
       if (!tokenSlug) {
-        tokenSlug =
-          firstName.toLowerCase().replace(/[^a-z0-9]/g, '_') +
-          '_' +
-          Math.random().toString(36).substring(2, 7);
+        tokenSlug = 'tok_' + crypto.randomBytes(24).toString('hex');
 
         const targetCalories = Number(profile?.targetDailyCalories || profile?.dailyGoal) || 2100;
         const targetProtein = Number(profile?.targetProteinGrams || profile?.targetProtein) || 155;
@@ -1144,7 +2127,7 @@ async function startServer() {
             fat: { consumed: 22, target: targetFat, unit: 'g' },
           },
           today: {
-            date: 'Today, Oct 7',
+            date: `Today, ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`,
             consumed: { calories: 720, protein: 58, carbs: 75, fat: 22 },
             remaining: {
               calories: targetCalories - 720,
@@ -1181,47 +2164,38 @@ async function startServer() {
             ],
           },
           meals: [],
-          history: [
-            {
-              date: '2026-10-06',
-              dayLabel: 'Yesterday',
-              calories: { consumed: targetCalories - 50, target: targetCalories, remaining: 50 },
-              macros: {
-                protein: { consumed: targetProtein - 5, target: targetProtein, unit: 'g' },
-                carbs: { consumed: targetCarbs - 8, target: targetCarbs, unit: 'g' },
-                fat: { consumed: targetFat - 2, target: targetFat, unit: 'g' },
-              },
-              mealsCount: 4,
-              status: 'on_track',
-            },
-            {
-              date: '2026-10-05',
-              dayLabel: 'Monday, Oct 5',
-              calories: { consumed: targetCalories - 20, target: targetCalories, remaining: 20 },
-              macros: {
-                protein: { consumed: targetProtein, target: targetProtein, unit: 'g' },
-                carbs: { consumed: targetCarbs - 4, target: targetCarbs, unit: 'g' },
-                fat: { consumed: targetFat, target: targetFat, unit: 'g' },
-              },
-              mealsCount: 4,
-              status: 'on_track',
-            },
-          ],
+          history: [],
           lastSyncedAt: 'Just now via WhatsApp',
         };
         newDashboardPayload.meals = newDashboardPayload.today.meals;
         tokenDatabase[tokenSlug] = newDashboardPayload;
+
+        // Persist initial nutrition targets and initial meals to PostgreSQL
+        await saveNutritionProfileToDb(user.id, {
+          targetCalories,
+          targetProtein,
+          targetCarbs,
+          targetFat,
+          goalPace: profile?.weightLossPace ? `${profile.weightLossPace} pace` : '1.0 lb / week',
+          goal: (profile?.goal as any) || 'lose_weight',
+          activityLevel: (profile?.activityLevel as any) || 'moderate',
+        }).catch(() => {});
+
+        for (const initMeal of newDashboardPayload.today.meals) {
+          await saveMealToDb(user.id, initMeal).catch(() => {});
+        }
       }
 
-      // Map phone number to tokenDatabase
-      if (tokenDatabase[tokenSlug]) {
-        tokenDatabase[cleanPhone] = tokenDatabase[tokenSlug];
-        tokenDatabase[normalizedDigits] = tokenDatabase[tokenSlug];
-      }
+      // Persist cryptographically secure session token in PostgreSQL sessions table
+      // CRITICAL: NEVER store plain phone numbers as session tokens
+      await saveUserSession(
+        user.id,
+        tokenSlug,
+        req.headers['user-agent'] as string | undefined,
+        (req.headers['x-forwarded-for'] || req.socket.remoteAddress) as string | undefined
+      ).catch(() => {});
 
-      console.log(`[Auth Verification] User verified: ${userName} (${cleanPhone}), token: ${tokenSlug}`);
-
-      const userPayload = tokenDatabase[tokenSlug] || tokenDatabase['demo_user'];
+      const userPayload = tokenDatabase[tokenSlug] || (await getDashboardDataFromDb(user.id, tokenSlug));
 
       return res.status(200).json({
         success: true,
@@ -1229,10 +2203,11 @@ async function startServer() {
         token: tokenSlug,
         user: {
           id: user.id,
-          firstName: userPayload.user.firstName || firstName,
+          firstName: userPayload?.user.firstName || firstName,
           name: userName,
           phoneNumber: cleanPhone,
         },
+        data: userPayload,
       });
     } catch (error) {
       console.error('Verification error:', error);
@@ -1253,10 +2228,24 @@ async function startServer() {
 
       // Fallback: If phone is omitted but messageText contains a code matching an unverified user
       if (!incomingPhone && messageText) {
-        for (const u of usersStore.values()) {
-          if (u.verification_code && messageText.includes(u.verification_code)) {
-            incomingPhone = u.phone_number;
+        const potentialCodes = messageText.match(/\b\d{4}\b/g) || [];
+        for (const code of potentialCodes) {
+          const codeHash = hashOtpCode(code);
+          const userRes = await query<DbUserRow>(
+            `SELECT * FROM users WHERE otp_code_hash = $1 LIMIT 1`,
+            [codeHash]
+          ).catch(() => ({ rows: [] }));
+          if (userRes.rows.length > 0) {
+            incomingPhone = userRes.rows[0].phone_number;
             break;
+          }
+        }
+        if (!incomingPhone) {
+          for (const u of usersStore.values()) {
+            if (u.verification_code && messageText.includes(u.verification_code)) {
+              incomingPhone = u.phone_number;
+              break;
+            }
           }
         }
       }
@@ -1277,10 +2266,15 @@ async function startServer() {
 
       // Step A: Check if the user is verified using the code
       if (!user.is_verified) {
-        if (messageText.includes(user.verification_code)) {
+        const potentialCodes = messageText.match(/\b\d{4}\b/g) || [];
+        const isMatched =
+          (user.otp_code_hash && potentialCodes.some(c => verifyOtpCode(c, user.otp_code_hash))) ||
+          (user.verification_code && messageText.includes(user.verification_code));
+
+        if (isMatched) {
           await prisma.user.update({
             where: { phone_number: incomingPhone },
-            data: { is_verified: true }
+            data: { is_verified: true, otp_code_hash: null, otp_expires_at: null, otp_attempts: 0 }
           });
 
           const welcomeMessage = `Hi ${user.name}! Welcome to Fitbymacro, and congratulations on taking this step toward your goals! 🚀\n\nYour 5-day free trial is officially active. I'm your AI nutrition assistant, and I'm here to make tracking your calories and macros completely effortless.\n\nTo log a meal or get started, you can send me:\n* A photo of your plate 🥗\n* A voice note describing what you ate 🎤\n* A quick text description 📝\n\nWhat was your last meal or snack? Let's log it and start your journey!`;
@@ -1362,24 +2356,42 @@ async function startServer() {
   // Helper endpoint to view registered users
   app.get('/api/users', async (_req: Request, res: Response) => {
     const users = await prisma.user.findMany();
-    res.json({ success: true, count: users.length, users });
+    const sanitized = users.map((u) => ({
+      id: u.id,
+      name: u.name,
+      phone_number: u.phone_number,
+      status: u.status,
+      is_verified: u.is_verified,
+      trial_ends_at: u.trial_ends_at,
+      subscription_started_at: u.subscription_started_at,
+      telegram_chat_id: u.telegram_chat_id,
+      telegram_from_id: u.telegram_from_id,
+      created_at: u.created_at,
+      updated_at: u.updated_at,
+    }));
+    res.json({ success: true, count: sanitized.length, users: sanitized });
   });
 
-  // Health check
-  app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ status: 'ok', time: new Date().toISOString() });
+  // Health check - checks database connectivity without exposing connection string or secrets
+  app.get('/api/health', async (_req: Request, res: Response) => {
+    try {
+      await query('SELECT 1');
+      res.json({ status: 'ok', db: 'connected', time: new Date().toISOString() });
+    } catch {
+      res.status(503).json({ status: 'degraded', db: 'disconnected', time: new Date().toISOString() });
+    }
   });
 
   /**
    * GET /api/dashboard and GET /api/dashboard/me
-   * The backend verifies the token/session:
+   * The backend verifies the token/session strictly:
    * Returns authenticated user profile, nutrition targets, today's totals, and previous days.
+   * Crucially: Phone numbers alone or unauthenticated requests are rejected and never fall back to demo accounts.
    */
-  const handleGetDashboard = (req: Request, res: Response) => {
+  const handleGetDashboard = async (req: Request, res: Response) => {
     const rawToken =
-      (req.query.token as string | undefined)?.trim() ||
-      (req.query.phone as string | undefined)?.trim() ||
-      (req.headers.authorization?.replace(/^Bearer\s+/i, '') as string | undefined)?.trim();
+      (req.headers.authorization?.replace(/^Bearer\s+/i, '') as string | undefined)?.trim() ||
+      (req.query.token as string | undefined)?.trim();
 
     if (!rawToken) {
       res.status(401).json({
@@ -1390,64 +2402,49 @@ async function startServer() {
       return;
     }
 
-    const cleanDigits = rawToken.replace(/\D/g, '');
-    let userData =
-      tokenDatabase[rawToken] ||
-      (cleanDigits ? tokenDatabase[cleanDigits] : null) ||
-      (cleanDigits ? tokenDatabase[`+${cleanDigits}`] : null);
-
-    // If query matches demo phone or token
-    if (!userData) {
-      if (rawToken === 'demo' || cleanDigits.endsWith('5552345678') || rawToken.includes('555')) {
-        userData = tokenDatabase['demo_user'];
-      } else if (rawToken === 'tal' || cleanDigits.endsWith('19863056931')) {
-        userData = tokenDatabase['tal_token'];
-      }
-    }
-
-    if (!userData) {
+    // Security check: Phone number alone cannot be used as an authentication token
+    const digitsOnly = rawToken.replace(/\D/g, '');
+    if ((rawToken.startsWith('+') && digitsOnly.length >= 8) || (digitsOnly.length >= 9 && digitsOnly === rawToken)) {
       res.status(401).json({
         success: false,
-        error: `Invalid or expired dashboard session "${rawToken}". Please log in with your phone number.`,
+        error: 'Phone number alone cannot be used to access the dashboard. Please verify via OTP.',
         code: 'TOKEN_INVALID',
       });
       return;
     }
 
-    // Ensure all required fields exist for the frontend
-    if (!userData.user.firstName) {
-      userData.user.firstName = userData.user.name.split(' ')[0] || userData.user.name;
-    }
-    if (!userData.nutritionTargets) {
-      userData.nutritionTargets = {
-        calories: userData.summary.dailyGoal,
-        protein: userData.macros.protein.target,
-        carbs: userData.macros.carbs.target,
-        fat: userData.macros.fat.target,
-      };
-    }
-    if (!userData.today) {
-      userData.today = {
-        date: 'Today, Oct 7',
-        consumed: {
-          calories: userData.summary.consumed,
-          protein: userData.macros.protein.consumed,
-          carbs: userData.macros.carbs.consumed,
-          fat: userData.macros.fat.consumed,
-        },
-        remaining: {
-          calories: userData.summary.remaining,
-          protein: Math.max(0, userData.macros.protein.target - userData.macros.protein.consumed),
-          carbs: Math.max(0, userData.macros.carbs.target - userData.macros.carbs.consumed),
-          fat: Math.max(0, userData.macros.fat.target - userData.macros.fat.consumed),
-        },
-        percentage: Math.min(100, Math.round((userData.summary.consumed / userData.summary.dailyGoal) * 100)),
-        meals: userData.meals,
-      };
+    // 1. Resolve user strictly from PostgreSQL sessions table
+    const resolvedUserId = await resolveUserIdFromSessionToken(rawToken);
+    if (resolvedUserId) {
+      const userTz = (req.headers['x-timezone'] as string) || (req.query.tz as string) || 'Asia/Jerusalem';
+      const dbDashboard = await getDashboardDataFromDb(resolvedUserId, rawToken, userTz);
+      if (dbDashboard) {
+        tokenDatabase[rawToken] = dbDashboard;
+        return res.json({
+          success: true,
+          data: dbDashboard,
+        });
+      }
     }
 
-    // Return only the authenticated user's personal dashboard data
-    res.json({
+    // Explicit demo token handling (isolated strictly to demo tokens)
+    let userData: DashboardUserPayload | null = null;
+    if (rawToken === 'demo_user' || rawToken === 'demo') {
+      userData = tokenDatabase['demo_user'] || (await getDashboardDataFromDb('usr_demo_01', 'demo_user'));
+    } else if (rawToken === 'tal_token' || rawToken === 'tal') {
+      userData = tokenDatabase['tal_token'] || (await getDashboardDataFromDb('usr_demo_tal', 'tal_token'));
+    }
+
+    if (!userData) {
+      res.status(401).json({
+        success: false,
+        error: 'Invalid or expired dashboard session. Please log in with your phone number and verification code.',
+        code: 'TOKEN_INVALID',
+      });
+      return;
+    }
+
+    return res.json({
       success: true,
       data: userData,
     });
@@ -1460,24 +2457,73 @@ async function startServer() {
    * POST /api/dashboard/register-token
    * Allows registering or updating a customized plan from the onboarding flow
    */
-  app.post('/api/dashboard/register-token', (req: Request, res: Response) => {
-    const { name, phoneNumber, dailyGoal, targetProtein, targetCarbs, targetFat, goalPace } = req.body || {};
+  app.post('/api/dashboard/register-token', async (req: Request, res: Response) => {
+    const { name, phoneNumber, dailyGoal, targetProtein, targetCarbs, targetFat, goalPace, goal, activityLevel } = req.body || {};
 
     const cleanName = (name as string)?.trim() || 'User';
     const firstName = cleanName.split(' ')[0] || cleanName;
+    const cleanPhone = (phoneNumber as string)?.trim() || '+1 (555) 019-8420';
     // Generate a clean slug token
-    const tokenSlug = cleanName.toLowerCase().replace(/[^a-z0-9]/g, '_') + '_' + Math.random().toString(36).substring(2, 6);
+    const tokenSlug = 'tok_' + crypto.randomBytes(24).toString('hex');
     const goalCalories = Number(dailyGoal) || 2000;
     const proteinTarget = Number(targetProtein) || 150;
     const carbsTarget = Number(targetCarbs) || Math.round((goalCalories * 0.45) / 4);
     const fatTarget = Number(targetFat) || Math.round((goalCalories * 0.25) / 9);
 
+    // Upsert user in Neon PostgreSQL
+    let userId = `usr_${Date.now()}`;
+    try {
+      const now = new Date();
+      const trialEndsAt = new Date();
+      trialEndsAt.setDate(now.getDate() + 5);
+
+      const user = await prisma.user.upsert({
+        where: { phone_number: cleanPhone },
+        update: {
+          name: cleanName,
+          is_verified: true,
+        },
+        create: {
+          name: cleanName,
+          phone_number: cleanPhone,
+          is_verified: true,
+          status: 'trial',
+          created_at: now,
+          trial_ends_at: trialEndsAt,
+          subscription_started_at: null,
+        },
+      });
+      userId = user.id;
+
+      // Save nutrition profile to Neon PostgreSQL
+      await saveNutritionProfileToDb(userId, {
+        targetCalories: goalCalories,
+        targetProtein: proteinTarget,
+        targetCarbs: carbsTarget,
+        targetFat: fatTarget,
+        goalPace: (goalPace as string)?.trim() || '1.0 lb / week',
+        goal: (goal as string) || 'lose_weight',
+        activityLevel: (activityLevel as string) || 'moderate',
+      });
+
+      // Save session strictly in Neon PostgreSQL sessions table (token only, NEVER phone)
+      await saveUserSession(
+        userId,
+        tokenSlug,
+        req.headers['user-agent'] as string | undefined,
+        (req.headers['x-forwarded-for'] || req.socket.remoteAddress) as string | undefined
+      );
+    } catch (dbErr: any) {
+      console.error('[register-token DB Error]: Failed to persist in database');
+      return res.status(500).json({ success: false, error: 'Database persistence error. Please try again.' });
+    }
+
     const newPayload: DashboardUserPayload = {
       user: {
-        id: `usr_${Date.now()}`,
+        id: userId,
         firstName,
         name: cleanName,
-        phoneNumber: (phoneNumber as string)?.trim() || '+1 (555) 019-8420',
+        phoneNumber: cleanPhone,
         goalPace: (goalPace as string)?.trim() || '1.0 lb / week',
         joinedDate: 'Today',
         token: tokenSlug,
@@ -1512,7 +2558,7 @@ async function startServer() {
         },
       },
       today: {
-        date: 'Today, Oct 7',
+        date: `Today, ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`,
         consumed: { calories: 820, protein: 68, carbs: 82, fat: 28 },
         remaining: {
           calories: Math.max(0, goalCalories - 820),
@@ -1549,23 +2595,15 @@ async function startServer() {
           description: 'Logged via WhatsApp text: "6oz chicken breast with 1 cup jasmine rice and steamed broccoli".',
         },
       ],
-      history: [
-        {
-          date: '2026-10-06',
-          dayLabel: 'Yesterday',
-          calories: { consumed: goalCalories - 40, target: goalCalories, remaining: 40 },
-          macros: {
-            protein: { consumed: proteinTarget - 5, target: proteinTarget, unit: 'g' },
-            carbs: { consumed: carbsTarget - 10, target: carbsTarget, unit: 'g' },
-            fat: { consumed: fatTarget - 2, target: fatTarget, unit: 'g' },
-          },
-          mealsCount: 3,
-          status: 'on_track',
-        },
-      ],
+      history: [],
       lastSyncedAt: 'Just now via WhatsApp',
     };
     newPayload.today.meals = newPayload.meals;
+
+    // Save initial demo meals for this user into meals table
+    for (const m of newPayload.meals) {
+      await saveMealToDb(userId, m).catch(() => {});
+    }
 
     tokenDatabase[tokenSlug] = newPayload;
 
@@ -1578,85 +2616,137 @@ async function startServer() {
 
   /**
    * POST /api/dashboard/meal and POST /api/dashboard/log-meal
-   * Adds a meal in real time to the authenticated user's dashboard (simulating WhatsApp logging)
+   * Adds a meal in real time to the authenticated user's dashboard.
+   * Requires strict session authentication, validates food_items, and supports idempotency_key.
    */
-  const handleAddMeal = (req: Request, res: Response) => {
+  const handleAddMeal = async (req: Request, res: Response) => {
     const rawToken =
-      (req.query.token as string | undefined)?.trim() ||
+      (req.headers.authorization?.replace(/^Bearer\s+/i, '') as string | undefined)?.trim() ||
       (req.body.token as string | undefined)?.trim() ||
-      (req.body.phone as string | undefined)?.trim() ||
-      (req.headers.authorization?.replace(/^Bearer\s+/i, '') as string | undefined)?.trim();
+      (req.query.token as string | undefined)?.trim();
 
-    const cleanDigits = rawToken ? rawToken.replace(/\D/g, '') : '';
-    const userObj =
-      (rawToken ? tokenDatabase[rawToken] : null) ||
-      (cleanDigits ? tokenDatabase[cleanDigits] : null) ||
-      (cleanDigits ? tokenDatabase[`+${cleanDigits}`] : null) ||
-      tokenDatabase['demo_user'];
-
-    if (!userObj) {
-      res.status(401).json({ success: false, error: 'Unauthorized user or missing token' });
-      return;
+    if (!rawToken) {
+      return res.status(401).json({ success: false, error: 'Unauthorized: Missing session token' });
     }
 
-    const { name, mealType, calories, protein, carbs, fat, loggedVia, description } = req.body;
+    // Resolve user strictly from session
+    const resolvedUserId = await resolveUserIdFromSessionToken(rawToken);
+    if (!resolvedUserId) {
+      return res.status(401).json({ success: false, error: 'Unauthorized: Invalid or expired session token' });
+    }
+
+    const {
+      name,
+      mealType,
+      calories,
+      protein,
+      carbs,
+      fat,
+      loggedVia,
+      description,
+      photoUrl,
+      idempotency_key,
+      idempotencyKey,
+      food_items,
+      foodItems,
+      items,
+    } = req.body || {};
 
     const cals = Number(calories) || 0;
     const p = Number(protein) || 0;
     const c = Number(carbs) || 0;
     const f = Number(fat) || 0;
+    const finalIdempotencyKey = (idempotency_key || idempotencyKey || (req.headers['idempotency-key'] as string) || '')?.trim();
+    const finalFoodItems = food_items || foodItems || items;
 
-    const newMeal: MealItem = {
-      id: `meal_${Date.now()}`,
-      name: name || 'Logged Snack',
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    const newMealData = {
+      name: (name as string)?.trim() || 'Logged Meal',
       mealType: mealType || 'snack',
       calories: cals,
       protein: p,
       carbs: c,
       fat: f,
       loggedVia: loggedVia || 'whatsapp_photo',
-      description: description || 'Logged via WhatsApp.',
+      description: description || undefined,
+      photoUrl: photoUrl || undefined,
+      idempotencyKey: finalIdempotencyKey || undefined,
+      foodItems: Array.isArray(finalFoodItems) ? finalFoodItems : undefined,
     };
 
-    userObj.meals.unshift(newMeal);
-    userObj.summary.consumed += cals;
-    userObj.summary.remaining = Math.max(0, userObj.summary.dailyGoal - userObj.summary.consumed);
-    userObj.macros.protein.consumed += p;
-    userObj.macros.carbs.consumed += c;
-    userObj.macros.fat.consumed += f;
-    userObj.lastSyncedAt = 'Just now via WhatsApp';
-
-    // Update today object
-    if (!userObj.today) {
-      userObj.today = {
-        date: 'Today, Oct 7',
-        consumed: { calories: 0, protein: 0, carbs: 0, fat: 0 },
-        remaining: { calories: 0, protein: 0, carbs: 0, fat: 0 },
-        percentage: 0,
-        meals: [],
-      };
+    // Persist to Neon PostgreSQL
+    const savedMeal = await saveMealToDb(resolvedUserId, newMealData);
+    if (!savedMeal) {
+      return res.status(500).json({
+        success: false,
+        error: 'Failed to persist meal to database. Please check connection and try again.',
+      });
     }
-    userObj.today.consumed = {
-      calories: userObj.summary.consumed,
-      protein: userObj.macros.protein.consumed,
-      carbs: userObj.macros.carbs.consumed,
-      fat: userObj.macros.fat.consumed,
-    };
-    userObj.today.remaining = {
-      calories: userObj.summary.remaining,
-      protein: Math.max(0, userObj.macros.protein.target - userObj.macros.protein.consumed),
-      carbs: Math.max(0, userObj.macros.carbs.target - userObj.macros.carbs.consumed),
-      fat: Math.max(0, userObj.macros.fat.target - userObj.macros.fat.consumed),
-    };
-    userObj.today.meals = userObj.meals;
-    userObj.today.percentage = Math.min(100, Math.round((userObj.summary.consumed / userObj.summary.dailyGoal) * 100));
 
-    res.json({ success: true, data: userObj });
+    // Load fresh dashboard data after database write
+    const userTz = (req.headers['x-timezone'] as string) || (req.query.tz as string) || 'Asia/Jerusalem';
+    const freshDbDashboard = await getDashboardDataFromDb(resolvedUserId, rawToken, userTz);
+
+    if (freshDbDashboard) {
+      tokenDatabase[rawToken] = freshDbDashboard;
+    }
+
+    return res.json({
+      success: true,
+      meal: savedMeal,
+      data: freshDbDashboard,
+    });
   };
 
   app.post('/api/dashboard/meal', handleAddMeal);
   app.post('/api/dashboard/log-meal', handleAddMeal);
+
+  /**
+   * DELETE /api/dashboard/meal/:id
+   * Deletes a meal owned by the authenticated user from Neon PostgreSQL.
+   */
+  const handleDeleteMeal = async (req: Request, res: Response) => {
+    const rawToken =
+      (req.headers.authorization?.replace(/^Bearer\s+/i, '') as string | undefined)?.trim() ||
+      (req.query.token as string | undefined)?.trim();
+
+    if (!rawToken) {
+      return res.status(401).json({ success: false, error: 'Unauthorized: Missing session token' });
+    }
+
+    const resolvedUserId = await resolveUserIdFromSessionToken(rawToken);
+    if (!resolvedUserId) {
+      return res.status(401).json({ success: false, error: 'Unauthorized: Invalid or expired session' });
+    }
+
+    const mealId = (req.params.id || req.body?.id || (req.query.id as string))?.trim();
+    if (!mealId) {
+      return res.status(400).json({ success: false, error: 'Meal id is required' });
+    }
+
+    try {
+      const delRes = await query('DELETE FROM meals WHERE id = $1 AND user_id = $2 RETURNING id', [mealId, resolvedUserId]);
+      if (delRes.rows.length === 0) {
+        return res.status(404).json({ success: false, error: 'Meal not found or not owned by authenticated user' });
+      }
+
+      if (tokenDatabase[rawToken]) {
+        tokenDatabase[rawToken].meals = tokenDatabase[rawToken].meals.filter(m => m.id !== mealId);
+        if (tokenDatabase[rawToken].today) {
+          tokenDatabase[rawToken].today.meals = tokenDatabase[rawToken].today.meals.filter(m => m.id !== mealId);
+        }
+      }
+
+      const userTz = (req.headers['x-timezone'] as string) || (req.query.tz as string) || 'Asia/Jerusalem';
+      const updatedDashboard = await getDashboardDataFromDb(resolvedUserId, rawToken, userTz);
+      return res.json({ success: true, message: 'Meal deleted successfully', data: updatedDashboard });
+    } catch (err: any) {
+      console.error('[handleDeleteMeal Error]: Database deletion failed');
+      return res.status(500).json({ success: false, error: 'Failed to delete meal from database' });
+    }
+  };
+
+  app.delete('/api/dashboard/meal/:id', handleDeleteMeal);
+  app.delete('/api/dashboard/meal', handleDeleteMeal);
 
   // Vite middleware for dev / static build for production
   if (process.env.NODE_ENV !== 'production') {
