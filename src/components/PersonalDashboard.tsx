@@ -22,6 +22,16 @@ import {
   Lock,
 } from 'lucide-react';
 import BrandLogo from './BrandLogo';
+import {
+  buildApiUrl,
+  getStoredToken,
+  setStoredToken,
+  clearStoredToken,
+  startAuth,
+  verifyOtp,
+  getAuthMe,
+  logout,
+} from '../services/authApi';
 
 // =========================================================================
 // DATA CONTRACTS (Supplied by the Backend)
@@ -193,22 +203,9 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
   initialView,
 }) => {
   // Authentication states: 'login' | 'otp' | 'authenticated'
-  const [authState, setAuthState] = useState<'login' | 'otp' | 'authenticated'>(() => {
-    if (initialToken) return 'authenticated';
-    if (typeof window !== 'undefined') {
-      const storedToken = localStorage.getItem('fitbymacro_auth_token');
-      if (storedToken && initialView !== 'login') return 'authenticated';
-    }
-    return 'login';
-  });
-
-  const [activeToken, setActiveToken] = useState<string>(() => {
-    if (initialToken) return initialToken;
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('fitbymacro_auth_token') || 'demo_user';
-    }
-    return 'demo_user';
-  });
+  const [authState, setAuthState] = useState<'login' | 'otp' | 'authenticated'>('login');
+  const [activeToken, setActiveToken] = useState<string>('');
+  const [isVerifyingSession, setIsVerifyingSession] = useState<boolean>(true);
 
   // Login form state
   const [phoneCountryCode, setPhoneCountryCode] = useState<string>('+1');
@@ -216,7 +213,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
   const [otpCodeInput, setOtpCodeInput] = useState<string>('');
   const [authLoading, setAuthLoading] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string>('');
-  const [otpDevHint, setOtpDevHint] = useState<string>('1234');
+  const [otpDevHint, setOtpDevHint] = useState<string>('');
 
   // Dashboard data & state
   const [dashboardData, setDashboardData] = useState<UserDashboardData | null>(null);
@@ -242,14 +239,34 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
   const otpInputRef = useRef<HTMLInputElement>(null);
 
   // -----------------------------------------------------------------------
-  // 1. FETCH AUTHENTICATED USER DATA FROM BACKEND
+  // 1. FETCH AUTHENTICATED USER DATA FROM BACKEND WITH BEARER TOKEN
   // -----------------------------------------------------------------------
   const fetchDashboardData = async (tokenToUse: string, silent = false) => {
+    if (!tokenToUse) {
+      setAuthState('login');
+      setDataLoading(false);
+      return;
+    }
     if (!silent) setDataLoading(true);
     setDataError('');
 
     try {
-      const response = await fetch(`/api/dashboard?token=${encodeURIComponent(tokenToUse)}`);
+      const url = buildApiUrl(`/api/dashboard?token=${encodeURIComponent(tokenToUse)}`);
+      const response = await fetch(url, {
+        headers: {
+          'Authorization': `Bearer ${tokenToUse}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (response.status === 401 || response.status === 403) {
+        clearStoredToken();
+        setActiveToken('');
+        setAuthState('login');
+        setAuthError('Your session has expired. Please sign in again.');
+        return;
+      }
+
       const result = await response.json();
 
       if (!response.ok || !result.success) {
@@ -257,9 +274,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
       }
 
       setDashboardData(result.data);
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('fitbymacro_auth_token', tokenToUse);
-      }
+      setStoredToken(tokenToUse);
     } catch (err: any) {
       console.error('[Dashboard Error]', err);
       setDataError(err.message || 'Unable to connect to the nutrition backend');
@@ -269,14 +284,74 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
     }
   };
 
+  // -----------------------------------------------------------------------
+  // SESSION INITIALIZATION & VERIFICATION VIA /api/auth/me
+  // -----------------------------------------------------------------------
   useEffect(() => {
-    if (authState === 'authenticated' && activeToken) {
-      fetchDashboardData(activeToken);
-    }
-  }, [authState, activeToken]);
+    let isMounted = true;
+
+    const verifySession = async () => {
+      const token = initialToken || getStoredToken();
+
+      if (!token) {
+        if (isMounted) {
+          setActiveToken('');
+          setAuthState('login');
+          setIsVerifyingSession(false);
+          setDataLoading(false);
+        }
+        return;
+      }
+
+      if (initialView === 'login') {
+        if (isMounted) {
+          setActiveToken(token);
+          setAuthState('login');
+          setIsVerifyingSession(false);
+          setDataLoading(false);
+        }
+        return;
+      }
+
+      try {
+        const me = await getAuthMe(token);
+        if (!isMounted) return;
+
+        if (me.success && me.authenticated !== false) {
+          setActiveToken(token);
+          setStoredToken(token);
+          setAuthState('authenticated');
+          await fetchDashboardData(token);
+        } else {
+          // Invalid or expired token: clear and return to login
+          clearStoredToken();
+          setActiveToken('');
+          setAuthState('login');
+          setAuthError('Your session has expired. Please log in again.');
+          setDataLoading(false);
+        }
+      } catch (err: any) {
+        if (!isMounted) return;
+        clearStoredToken();
+        setActiveToken('');
+        setAuthState('login');
+        setDataLoading(false);
+      } finally {
+        if (isMounted) {
+          setIsVerifyingSession(false);
+        }
+      }
+    };
+
+    verifySession();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [initialToken, initialView]);
 
   // -----------------------------------------------------------------------
-  // 2. REQUEST OTP (LOGIN SCREEN)
+  // 2. REQUEST OTP (LOGIN SCREEN) VIA POST /api/auth/start
   // -----------------------------------------------------------------------
   const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -292,18 +367,14 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
     const fullPhone = `${phoneCountryCode}${cleanNumber}`;
 
     try {
-      const res = await fetch('/api/auth/request-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: fullPhone, phoneNumber: fullPhone }),
-      });
-      const data = await res.json();
+      const data = await startAuth(fullPhone);
 
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to send one-time code');
+      if (data.devCode) {
+        setOtpDevHint(data.devCode);
+      } else {
+        setOtpDevHint('');
       }
 
-      setOtpDevHint(data.devCode || data.otpCode || '1234');
       setAuthState('otp');
       setTimeout(() => {
         otpInputRef.current?.focus();
@@ -316,7 +387,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
   };
 
   // -----------------------------------------------------------------------
-  // 3. VERIFY OTP CODE (OTP SCREEN)
+  // 3. VERIFY OTP CODE (OTP SCREEN) VIA POST /api/auth/verify-otp
   // -----------------------------------------------------------------------
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -333,68 +404,62 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
     setAuthError('');
 
     try {
-      const res = await fetch('/api/auth/verify-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone: fullPhone,
-          phoneNumber: fullPhone,
-          code,
-          otpCode: code,
-        }),
-      });
-      const data = await res.json();
+      const data = await verifyOtp(fullPhone, code);
 
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Invalid verification code');
+      const receivedToken = data.token || data.sessionToken;
+      if (!receivedToken) {
+        throw new Error('Verification succeeded on backend but no session token was provided.');
       }
 
-      const receivedToken = data.token || 'demo_user';
       setActiveToken(receivedToken);
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('fitbymacro_auth_token', receivedToken);
-      }
+      setStoredToken(receivedToken);
       setAuthState('authenticated');
+      await fetchDashboardData(receivedToken);
     } catch (err: any) {
-      setAuthError(err.message || 'Verification failed. Please check code or use 1234.');
+      setAuthError(err.message || 'Invalid or expired verification code');
     } finally {
       setAuthLoading(false);
     }
   };
 
   // -----------------------------------------------------------------------
-  // 4. LOGOUT ACTION
+  // 4. LOGOUT ACTION VIA POST /api/auth/logout
   // -----------------------------------------------------------------------
-  const handleLogout = () => {
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('fitbymacro_auth_token');
+  const handleLogout = async () => {
+    try {
+      if (activeToken) {
+        await logout(activeToken);
+      } else {
+        clearStoredToken();
+      }
+    } catch (err) {
+      console.warn('[Logout Error]', err);
+    } finally {
+      clearStoredToken();
+      setActiveToken('');
+      setDashboardData(null);
+      setPhoneNumberInput('');
+      setOtpCodeInput('');
+      setAuthState('login');
     }
-    setActiveToken('');
-    setDashboardData(null);
-    setPhoneNumberInput('');
-    setOtpCodeInput('');
-    setAuthState('login');
-  };
-
-  // Quick test account autofill helper
-  const handleQuickLogin = (phone: string, token: string) => {
-    setPhoneNumberInput(phone.replace(/^\+1/, ''));
-    setActiveToken(token);
-    setAuthState('authenticated');
   };
 
   // -----------------------------------------------------------------------
-  // 5. SIMULATE WHATSAPP MEAL LOG (Adds meal to backend & updates rings)
+  // 5. SIMULATE WHATSAPP MEAL LOG (Adds meal to backend with Bearer token)
   // -----------------------------------------------------------------------
   const handleSimulateLogMeal = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mealName.trim() || !mealCalories) return;
+    if (!mealName.trim() || !mealCalories || !activeToken) return;
 
     setIsLoggingMeal(true);
     try {
-      const res = await fetch(`/api/dashboard/meal?token=${encodeURIComponent(activeToken)}`, {
+      const url = buildApiUrl(`/api/dashboard/meal?token=${encodeURIComponent(activeToken)}`);
+      const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${activeToken}`,
+        },
         body: JSON.stringify({
           token: activeToken,
           name: mealName.trim(),
@@ -423,6 +488,23 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
       setIsLoggingMeal(false);
     }
   };
+
+  // Session verification skeleton while checking stored token via GET /api/auth/me
+  if (isVerifyingSession && (initialToken || (typeof window !== 'undefined' && getStoredToken()))) {
+    return (
+      <div className="min-h-screen bg-[#F9FBF9] text-[#1B3E09] p-4 sm:p-6 lg:p-8">
+        <div className="max-w-5xl mx-auto space-y-6 animate-pulse">
+          <div className="h-14 bg-white rounded-2xl border border-[#1B3E09]/10" />
+          <div className="h-24 bg-white rounded-3xl border border-[#1B3E09]/10" />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="h-64 bg-white rounded-3xl border border-[#1B3E09]/10" />
+            <div className="h-64 bg-white rounded-3xl border border-[#1B3E09]/10" />
+          </div>
+          <div className="h-48 bg-white rounded-3xl border border-[#1B3E09]/10" />
+        </div>
+      </div>
+    );
+  }
 
   // =======================================================================
   // VIEW A: LOGIN SCREEN (User enters phone number)
@@ -516,28 +598,11 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
             </button>
           </form>
 
-          {/* Quick Demo Login Shortcuts */}
-          <div className="pt-2 border-t border-[#1B3E09]/[0.08] text-center space-y-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#1B3E09]/50 block">
-              Quick Preview Demo Profiles
-            </span>
-            <div className="flex flex-col gap-1.5">
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('+1 (555) 234-5678', 'demo_user')}
-                className="w-full py-2 px-3 rounded-xl bg-[#F9FBF9] hover:bg-[#EBF3EC] border border-[#1B3E09]/10 text-xs font-bold text-[#1B3E09] text-left flex items-center justify-between cursor-pointer transition-colors"
-              >
-                <span>Alex Morgan (Default Demo)</span>
-                <span className="text-[10px] text-[#1B3E09]/60 font-mono">2,050 kcal • Active</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('+1 (986) 305-6931', 'tal_token')}
-                className="w-full py-2 px-3 rounded-xl bg-[#F9FBF9] hover:bg-[#EBF3EC] border border-[#1B3E09]/10 text-xs font-bold text-[#1B3E09] text-left flex items-center justify-between cursor-pointer transition-colors"
-              >
-                <span>Tal (טל) • WhatsApp Connected</span>
-                <span className="text-[10px] text-[#1B3E09]/60 font-mono">2,150 kcal • Verified</span>
-              </button>
+          {/* Security Notice */}
+          <div className="pt-2 border-t border-[#1B3E09]/[0.08] text-center">
+            <div className="inline-flex items-center gap-1.5 text-xs text-[#1B3E09]/70 font-medium">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+              <span>Secure one-time code authentication</span>
             </div>
           </div>
         </div>
@@ -615,17 +680,19 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                 />
               </div>
 
-              {/* Dev/Preview instant auto-fill button */}
-              <div className="flex items-center justify-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setOtpCodeInput(otpDevHint)}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg cursor-pointer transition-colors"
-                >
-                  <Check className="w-3 h-3" />
-                  <span>Auto-fill test code ({otpDevHint})</span>
-                </button>
-              </div>
+              {/* Dev/Preview instant auto-fill button (only displayed if backend returned a console devCode) */}
+              {otpDevHint ? (
+                <div className="flex items-center justify-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setOtpCodeInput(otpDevHint)}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg cursor-pointer transition-colors"
+                  >
+                    <Check className="w-3 h-3" />
+                    <span>Auto-fill console test code ({otpDevHint})</span>
+                  </button>
+                </div>
+              ) : null}
             </div>
 
             <button

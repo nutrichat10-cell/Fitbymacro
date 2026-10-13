@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { ArrowRight, ArrowLeft, CheckCircle2, ShieldCheck, AlertCircle, Send } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { startAuth, verifyOtp, setStoredToken } from '../services/authApi';
 
 interface LoginOTPProps {
-  onLoginSuccess: (phoneNumber: string) => void;
+  onLoginSuccess: (phoneNumber: string, token?: string) => void;
   onGoBack?: () => void;
   initialProfile?: {
     name: string;
@@ -21,7 +22,7 @@ interface LoginOTPProps {
   };
 }
 
-export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, initialProfile }) => {
+export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, initialProfile: _initialProfile }) => {
   const [step, setStep] = useState<'phone' | 'telegram-prompt' | 'otp'>('phone');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [otpCode, setOtpCode] = useState('');
@@ -37,36 +38,8 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
     setErrorMessage('');
 
     try {
-      const payload = {
-        name: initialProfile?.name || "User",
-        phone: phoneNumber.trim(),
-        gender: initialProfile?.gender,
-        age: initialProfile?.age,
-        height: initialProfile?.height,
-        weight: initialProfile?.weight,
-        goal_weight: initialProfile?.goal_weight,
-        activity_level: initialProfile?.activity_level,
-        goal_pace: initialProfile?.goal_pace,
-        target_calories: initialProfile?.target_calories || 2000,
-        target_protein: initialProfile?.target_protein || 150,
-        target_carbs: initialProfile?.target_carbs || 200,
-        target_fats: initialProfile?.target_fats || 65,
-      };
-
-      const response = await fetch('/auth/request-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.detail || data.error || 'Failed to send OTP code.');
-      }
-
+      await startAuth(phoneNumber.trim());
       setIsLoading(false);
-      // Move to the Telegram prompt step instead of skipping straight to OTP input
       setStep('telegram-prompt');
     } catch (err: any) {
       setIsLoading(false);
@@ -76,7 +49,7 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
 
   const openTelegramBot = () => {
     const cleanPhoneNumber = phoneNumber.trim().replace(/[^0-9]/g, '');
-    const deepLinkUrl = `https://t.me/fitbymacro_bot?start=auth_${encodeURIComponent(cleanPhoneNumber)}`;
+    const deepLinkUrl = `https://t.me/${TELEGRAM_BOT_USERNAME}?start=auth_${encodeURIComponent(cleanPhoneNumber)}`;
     window.open(deepLinkUrl, '_blank');
     setStep('otp');
   };
@@ -88,23 +61,13 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
     setErrorMessage('');
 
     try {
-      const response = await fetch('/auth/verify-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone: phoneNumber.trim(),
-          code: otpCode.trim()
-        })
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.detail || data.error || 'Invalid or expired OTP');
+      const data = await verifyOtp(phoneNumber.trim(), otpCode.trim());
+      const token = data.token || data.sessionToken;
+      if (token) {
+        setStoredToken(token);
       }
-
       setIsLoading(false);
-      onLoginSuccess(phoneNumber);
+      onLoginSuccess(phoneNumber, token);
     } catch (err: any) {
       setIsLoading(false);
       setErrorMessage(err.message || 'Invalid or expired OTP');

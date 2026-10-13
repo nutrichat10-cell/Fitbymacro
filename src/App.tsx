@@ -12,8 +12,6 @@ import { PersonalDashboard } from './components/PersonalDashboard';
 import { TokenAccessModal } from './components/TokenAccessModal';
 import { StickyMobileCta } from './components/StickyMobileCta';
 import { Footer } from './components/Footer';
-import { LoginOTP } from './components/LoginOTP';
-import { Dashboard } from './components/Dashboard';
 import { OnboardingData } from './types';
 import { ChevronUp } from 'lucide-react';
 
