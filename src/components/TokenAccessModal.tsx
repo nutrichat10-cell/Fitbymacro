@@ -45,13 +45,12 @@ export const TokenAccessModal: React.FC<TokenAccessModalProps> = ({
           </div>
           <div>
             <h3 className="text-lg font-black text-[#1B3E09] tracking-tight">Access Personal Dashboard</h3>
-            <p className="text-xs text-[#1B3E09]/70 font-medium">Enter your WhatsApp private session token</p>
+            <p className="text-xs text-[#1B3E09]/70 font-medium">Enter your FitByMacro session token</p>
           </div>
         </div>
 
         <p className="text-xs text-[#1B3E09]/75 font-medium leading-relaxed">
-          Every Fitbymacro user is assigned a private encryption token so you can view your personal calorie balance,
-          macros, and meals in any web browser without needing a password.
+          Use the session token issued after you verify your phone number. Tokens are private credentials; never share them.
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -67,7 +66,7 @@ export const TokenAccessModal: React.FC<TokenAccessModalProps> = ({
                 setTokenInput(e.target.value);
                 if (errorMsg) setErrorMsg('');
               }}
-              placeholder="e.g. demo_user or usr_7f9b8c"
+              placeholder="Paste your session token"
               className="w-full px-4 py-3 rounded-xl border border-[#1B3E09]/[0.08] bg-[#F9FBF9] text-[#1B3E09] placeholder-[#1B3E09]/40 font-mono text-sm font-bold focus:border-[#1B3E09] focus:ring-1 focus:ring-[#1B3E09] focus:outline-none"
             />
             {errorMsg && <p className="text-xs text-rose-600 mt-1 font-bold">{errorMsg}</p>}
@@ -82,20 +81,11 @@ export const TokenAccessModal: React.FC<TokenAccessModalProps> = ({
           </button>
         </form>
 
-        <div className="pt-2 border-t border-[#1B3E09]/[0.06] flex items-center justify-between text-xs text-[#1B3E09]/75">
+        <div className="pt-2 border-t border-[#1B3E09]/[0.06] flex items-center justify-center text-xs text-[#1B3E09]/75">
           <span className="flex items-center gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5 text-[#1B3E09]" />
-            End-to-end encrypted
+            Session token authentication
           </span>
-          <button
-            type="button"
-            onClick={() => {
-              setTokenInput('demo_user');
-            }}
-            className="text-xs text-[#1B3E09] hover:underline font-bold cursor-pointer"
-          >
-            Use Demo Token
-          </button>
         </div>
       </div>
     </div>
