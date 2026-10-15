@@ -20,6 +20,7 @@ import {
   Clock,
   Sparkles,
   Lock,
+  Send,
 } from 'lucide-react';
 import BrandLogo from './BrandLogo';
 import {
@@ -213,7 +214,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
   const [otpCodeInput, setOtpCodeInput] = useState<string>('');
   const [authLoading, setAuthLoading] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string>('');
-  const [otpDevHint, setOtpDevHint] = useState<string>('');
+  const [telegramDeepLinkUrl, setTelegramDeepLinkUrl] = useState<string>('');
 
   // Dashboard data & state
   const [dashboardData, setDashboardData] = useState<UserDashboardData | null>(null);
@@ -367,20 +368,24 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
     const fullPhone = `${phoneCountryCode}${cleanNumber}`;
 
     try {
-      const data = await startAuth(fullPhone);
+      const data = await startAuth({
+        phone: fullPhone,
+        channel: 'telegram',
+      });
 
-      if (data.devCode) {
-        setOtpDevHint(data.devCode);
-      } else {
-        setOtpDevHint('');
+      if (!data.deepLinkUrl) {
+        throw new Error('Backend did not return a valid Telegram challenge link. Please try again.');
       }
+
+      setTelegramDeepLinkUrl(data.deepLinkUrl);
+      window.open(data.deepLinkUrl, '_blank');
 
       setAuthState('otp');
       setTimeout(() => {
         otpInputRef.current?.focus();
       }, 100);
     } catch (err: any) {
-      setAuthError(err.message || 'Error generating verification code');
+      setAuthError(err.message || 'Error generating Telegram verification code');
     } finally {
       setAuthLoading(false);
     }
@@ -437,6 +442,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
     } finally {
       clearStoredToken();
       setActiveToken('');
+      setTelegramDeepLinkUrl('');
       setDashboardData(null);
       setPhoneNumberInput('');
       setOtpCodeInput('');
@@ -646,7 +652,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
             </div>
             <h1 className="text-2xl font-black text-[#1B3E09] tracking-tight">Enter OTP Code</h1>
             <p className="text-xs sm:text-sm text-[#1B3E09]/70 leading-relaxed max-w-xs mx-auto">
-              We sent a 4-digit verification code to <span className="font-bold text-[#1B3E09]">{fullPhone}</span>.
+              We generated your Telegram challenge. Open <strong className="text-[#1B3E09]">@fitbymacro_bot</strong>, press Start, share contact when prompted, and enter the 4-digit code sent to <span className="font-bold text-[#1B3E09]">{fullPhone}</span>.
             </p>
           </div>
 
@@ -680,16 +686,16 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                 />
               </div>
 
-              {/* Dev/Preview instant auto-fill button (only displayed if backend returned a console devCode) */}
-              {otpDevHint ? (
+              {/* Re-open Telegram Bot challenge link */}
+              {telegramDeepLinkUrl ? (
                 <div className="flex items-center justify-center gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => setOtpCodeInput(otpDevHint)}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg cursor-pointer transition-colors"
+                    onClick={() => window.open(telegramDeepLinkUrl, '_blank')}
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#229ED9] bg-[#229ED9]/10 hover:bg-[#229ED9]/20 border border-[#229ED9]/30 px-3 py-1.5 rounded-xl cursor-pointer transition-colors"
                   >
-                    <Check className="w-3 h-3" />
-                    <span>Auto-fill console test code ({otpDevHint})</span>
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Re-open @fitbymacro_bot on Telegram</span>
                   </button>
                 </div>
               ) : null}

@@ -27,9 +27,8 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
   const [phoneNumber, setPhoneNumber] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
-
-  const TELEGRAM_BOT_USERNAME = "fitbymacro_bot";
+  const [telegramDeepLinkUrl, setTelegramDeepLinkUrl] = useState<string>('');
+  const [errorMessage, setErrorMessage] = useState<string>('');
 
   const handleRequestOTP = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,7 +37,14 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
     setErrorMessage('');
 
     try {
-      await startAuth(phoneNumber.trim());
+      const data = await startAuth({
+        phone: phoneNumber.trim(),
+        channel: 'telegram',
+      });
+      if (!data.deepLinkUrl) {
+        throw new Error('Backend did not return a valid Telegram challenge link. Please try again.');
+      }
+      setTelegramDeepLinkUrl(data.deepLinkUrl);
       setIsLoading(false);
       setStep('telegram-prompt');
     } catch (err: any) {
@@ -48,9 +54,12 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
   };
 
   const openTelegramBot = () => {
-    const cleanPhoneNumber = phoneNumber.trim().replace(/[^0-9]/g, '');
-    const deepLinkUrl = `https://t.me/${TELEGRAM_BOT_USERNAME}?start=auth_${encodeURIComponent(cleanPhoneNumber)}`;
-    window.open(deepLinkUrl, '_blank');
+    if (!telegramDeepLinkUrl) {
+      setErrorMessage('Telegram link is missing. Please enter your phone number again.');
+      setStep('phone');
+      return;
+    }
+    window.open(telegramDeepLinkUrl, '_blank');
     setStep('otp');
   };
 
@@ -63,9 +72,10 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
     try {
       const data = await verifyOtp(phoneNumber.trim(), otpCode.trim());
       const token = data.token || data.sessionToken;
-      if (token) {
-        setStoredToken(token);
+      if (!token) {
+        throw new Error('Verification succeeded on backend but no session token was provided.');
       }
+      setStoredToken(token);
       setIsLoading(false);
       onLoginSuccess(phoneNumber, token);
     } catch (err: any) {

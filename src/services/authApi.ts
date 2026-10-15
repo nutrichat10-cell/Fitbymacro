@@ -19,6 +19,7 @@ export const AUTH_TOKEN_KEY = 'fitbymacro_auth_token';
 
 export interface StartAuthRequest {
   phone: string;
+  name?: string;
   channel?: 'telegram' | 'whatsapp' | 'console';
 }
 
@@ -35,6 +36,7 @@ export interface StartAuthResponse {
 export interface VerifyOtpRequest {
   phone: string;
   code: string;
+  profile?: Record<string, any>;
 }
 
 export interface VerifyOtpResponse {
@@ -106,34 +108,35 @@ export function clearStoredToken(): void {
 
 /**
  * POST /api/auth/start
- * Initiates the authentication process for a given phone number.
+ * Initiates the authentication process for a given phone number and channel.
+ * Returns opaque challenge deepLinkUrl from backend for Telegram.
  */
-export async function startAuth(phone: string, channel?: 'telegram' | 'whatsapp' | 'console'): Promise<StartAuthResponse> {
+export async function startAuth(
+  input: string | StartAuthRequest,
+  channel?: 'telegram' | 'whatsapp' | 'console',
+  name?: string
+): Promise<StartAuthResponse> {
   const url = buildApiUrl('/api/auth/start');
-  const payload: StartAuthRequest = { phone };
-  if (channel) {
-    payload.channel = channel;
-  }
+  const payload: StartAuthRequest =
+    typeof input === 'string'
+      ? {
+          phone: input.trim(),
+          ...(channel ? { channel } : {}),
+          ...(name?.trim() ? { name: name.trim() } : {}),
+        }
+      : {
+          phone: input.phone.trim(),
+          ...(input.name?.trim() ? { name: input.name.trim() } : {}),
+          ...(input.channel ? { channel: input.channel } : {}),
+        };
 
-  let response = await fetch(url, {
+  const response = await fetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(payload),
   });
-
-  // Graceful fallback for local development if server only implements /api/auth/request-otp
-  if (response.status === 404 && (!API_BASE_URL || API_BASE_URL === window.location.origin)) {
-    const fallbackUrl = buildApiUrl('/api/auth/request-otp');
-    response = await fetch(fallbackUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ phone, phoneNumber: phone }),
-    });
-  }
 
   const data = await response.json().catch(() => ({}));
 
@@ -146,31 +149,27 @@ export async function startAuth(phone: string, channel?: 'telegram' | 'whatsapp'
 
 /**
  * POST /api/auth/verify-otp
- * Verifies the 4-digit OTP code and receives an authenticated session token.
+ * Verifies the 4-digit OTP code against the backend and receives an authenticated session token.
  */
-export async function verifyOtp(phone: string, code: string): Promise<VerifyOtpResponse> {
+export async function verifyOtp(
+  phone: string,
+  code: string,
+  profile?: Record<string, any>
+): Promise<VerifyOtpResponse> {
   const url = buildApiUrl('/api/auth/verify-otp');
-  const payload: VerifyOtpRequest = { phone, code };
+  const payload: VerifyOtpRequest = {
+    phone: phone.trim(),
+    code: code.trim(),
+    ...(profile ? { profile } : {}),
+  };
 
-  let response = await fetch(url, {
+  const response = await fetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(payload),
   });
-
-  // Graceful fallback for local development if server only implements /api/auth/verify-code
-  if (response.status === 404 && (!API_BASE_URL || API_BASE_URL === window.location.origin)) {
-    const fallbackUrl = buildApiUrl('/api/auth/verify-code');
-    response = await fetch(fallbackUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ phone, phoneNumber: phone, code, otpCode: code }),
-    });
-  }
 
   const data = await response.json().catch(() => ({}));
 
@@ -234,7 +233,6 @@ export async function getAuthMe(token: string): Promise<AuthMeResponse> {
       user: data.user,
     };
   } catch (err: any) {
-    // If backend endpoint is unreachable (e.g. offline/502), report error cleanly
     return {
       success: false,
       authenticated: false,

@@ -33,6 +33,7 @@ import {
   MIN_SAFE_BMI,
 } from '../utils/nutritionCalculators';
 import { BrandLogo } from './BrandLogo';
+import { startAuth, verifyOtp, setStoredToken } from '../services/authApi';
 
 interface OnboardingModalProps {
   isOpen: boolean;
@@ -102,6 +103,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   // Step 6: Authentication states
   const [otpCode, setOtpCode] = useState<string>('');
+  const [isStartingAuth, setIsStartingAuth] = useState<boolean>(false);
+  const [telegramDeepLinkUrl, setTelegramDeepLinkUrl] = useState<string>('');
   const [isVerifyingOtp, setIsVerifyingOtp] = useState<boolean>(false);
   const [otpError, setOtpError] = useState<string>('');
   const [authSuccess, setAuthSuccess] = useState<boolean>(false);
@@ -278,66 +281,90 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     Math.round((targetCalories - targetProteinGrams * 4 - targetFatsGrams * 9) / 4)
   );
 
-  // Step 6: Authentication handling
-  const handleVerifyOtp = (codeToVerify?: string) => {
+  // Step 6: Authentication handling with real backend verification
+  const handleVerifyOtp = async (codeToVerify?: string) => {
     const code = (codeToVerify ?? otpCode).trim();
+    if (code.length !== 4) {
+      setOtpError('Please enter the 4-digit verification code sent to your Telegram.');
+      return;
+    }
+    if (isVerifyingOtp) return;
+
+    const fullNumber = `${phoneCountryCode}${cleanPhone}`;
     setIsVerifyingOtp(true);
     setOtpError('');
 
-    setTimeout(() => {
-      // In this system, code 1234 (or any 4-digit code in demo test) succeeds
-      if (code.length === 4) {
-        setIsVerifyingOtp(false);
-        setAuthSuccess(true);
-        // Generate unique token
-        const generatedToken = `${servicePlatform.toUpperCase().slice(0, 2)}-${Math.random()
-          .toString(36)
-          .substring(2, 8)
-          .toUpperCase()}`;
-        setUserToken(generatedToken);
+    try {
+      const data = await verifyOtp(fullNumber, code, {
+        name: name.trim(),
+        age,
+        heightCm,
+        weightKg,
+        sex,
+        goal,
+        targetWeightKg,
+        activityLevel,
+        targetCalories,
+        targetProteinGrams,
+        targetCarbsGrams,
+        targetFatsGrams,
+      });
 
-        // Advance to Step 7 (Account Creation)
-        setTimeout(() => {
-          setStep(7);
-          startAccountCreationPipeline();
-        }, 600);
-      } else {
-        setIsVerifyingOtp(false);
-        setOtpError('Invalid 4-digit code. Please enter the 4 digits sent to your device.');
+      const token = data.token || data.sessionToken;
+      if (!token) {
+        throw new Error('Verification succeeded on backend but no session token was provided.');
       }
-    }, 700);
-  };
 
-  // Step 7: Automated Account Creation Pipeline Animation
-  const startAccountCreationPipeline = () => {
-    setCreationStep(1); // 1. Create User
-    setTimeout(() => {
-      setCreationStep(2); // 2. Create Profile
+      setStoredToken(token);
+      setUserToken(token);
+      setAuthSuccess(true);
+
+      // Account verified and confirmed by real backend
+      setStep(7);
+      setCreationStep(5);
       setTimeout(() => {
-        setCreationStep(3); // 3. Create Platform Connection
-        setTimeout(() => {
-          setCreationStep(4); // 4. Start 5-Day Trial
-          setTimeout(() => {
-            setCreationStep(5); // Complete
-            setTimeout(() => {
-              setStep(8); // Proceed to Trial view
-            }, 600);
-          }, 650);
-        }, 650);
-      }, 650);
-    }, 650);
+        setStep(8);
+      }, 700);
+    } catch (err: any) {
+      setOtpError(err.message || 'Invalid or expired 4-digit code. Please check Telegram and try again.');
+    } finally {
+      setIsVerifyingOtp(false);
+    }
   };
 
-  // Deep Link Launchers
-  const openPlatformAuthLink = () => {
+  // Real Telegram challenge flow: POST /api/auth/start and open backend deepLinkUrl
+  const handleStartPlatformAuth = async () => {
+    if (isStartingAuth) return;
     const fullNumber = `${phoneCountryCode}${cleanPhone}`;
-    if (servicePlatform === 'whatsapp') {
-      const msg = encodeURIComponent(
-        `Hi! I'm ${name.trim() || 'there'}. I want to verify my Fitbymacro account and receive my 4-digit code.`
-      );
-      window.open(`https://wa.me/19863056931?text=${msg}`, '_blank');
+    setIsStartingAuth(true);
+    setOtpError('');
+
+    try {
+      const data = await startAuth({
+        phone: fullNumber,
+        name: name.trim(),
+        channel: 'telegram',
+      });
+
+      if (!data.deepLinkUrl) {
+        throw new Error('Backend did not return a valid Telegram challenge link. Please try again.');
+      }
+
+      setTelegramDeepLinkUrl(data.deepLinkUrl);
+      window.open(data.deepLinkUrl, '_blank');
+    } catch (err: any) {
+      setOtpError(err.message || 'Failed to connect to Telegram bot. Please try again.');
+    } finally {
+      setIsStartingAuth(false);
+    }
+  };
+
+  // Re-open bot or open bot chat directly
+  const openPlatformBot = () => {
+    if (telegramDeepLinkUrl) {
+      window.open(telegramDeepLinkUrl, '_blank');
     } else {
-      window.open(`https://t.me/fitbymacro_bot?start=auth_${encodeURIComponent(fullNumber)}`, '_blank');
+      window.open('https://t.me/fitbymacro_bot', '_blank');
     }
   };
 
@@ -1069,38 +1096,28 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   </span>
                 </button>
 
-                {/* WhatsApp Option */}
+                {/* WhatsApp Option (Not available yet for OTP release) */}
                 <button
                   type="button"
-                  onClick={() => setServicePlatform('whatsapp')}
-                  className={`p-4 rounded-2xl border text-left transition-all cursor-pointer relative flex flex-col justify-between min-h-[160px] ${
-                    servicePlatform === 'whatsapp'
-                      ? 'bg-[#0E2A18] text-white border-[#25D366] shadow-md ring-2 ring-[#25D366]/40'
-                      : 'bg-[#F9FBF9] text-[#1B3E09] border-[#1B3E09]/10 hover:bg-[#EBF3EC]'
-                  }`}
+                  disabled={true}
+                  className="p-4 rounded-2xl border text-left transition-all relative flex flex-col justify-between min-h-[160px] opacity-60 cursor-not-allowed bg-[#F9FBF9] text-[#1B3E09] border-[#1B3E09]/10"
                 >
                   <div>
                     <div className="flex items-center justify-between mb-2">
-                      <div className="w-10 h-10 rounded-xl bg-[#25D366] text-white flex items-center justify-center shadow-xs">
+                      <div className="w-10 h-10 rounded-xl bg-[#25D366]/60 text-white flex items-center justify-center shadow-xs">
                         <MessageSquare className="w-5 h-5 fill-white/20" />
                       </div>
-                      <div
-                        className={`w-5 h-5 rounded-full border flex items-center justify-center ${
-                          servicePlatform === 'whatsapp' ? 'border-[#25D366] bg-[#25D366] text-white' : 'border-[#1B3E09]/30'
-                        }`}
-                      >
-                        {servicePlatform === 'whatsapp' && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                      </div>
+                      <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                        Coming Soon
+                      </span>
                     </div>
                     <div className="font-black text-base">WhatsApp</div>
-                    <p className={`text-xs mt-1 leading-relaxed ${servicePlatform === 'whatsapp' ? 'text-white/80' : 'text-[#1B3E09]/70'}`}>
+                    <p className="text-xs mt-1 leading-relaxed text-[#1B3E09]/70">
                       Snap meal photos, send voice notes, and receive instant macros directly in your WhatsApp chats.
                     </p>
                   </div>
-                  <span className={`text-[10px] font-bold uppercase tracking-wider mt-3 block ${
-                    servicePlatform === 'whatsapp' ? 'text-[#25D366]' : 'text-[#1B3E09]/60'
-                  }`}>
-                    Direct Messaging
+                  <span className="text-[10px] font-bold uppercase tracking-wider mt-3 block text-[#1B3E09]/50">
+                    Not available yet • Telegram active
                   </span>
                 </button>
               </div>
@@ -1213,43 +1230,55 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </p>
               </div>
 
-              {/* Action Button to launch WhatsApp or Telegram */}
+              {/* Action Button to launch Telegram Bot challenge */}
               <div className="p-4 rounded-2xl border border-[#1B3E09]/10 bg-[#F9FBF9] space-y-3">
                 <button
                   type="button"
-                  onClick={openPlatformAuthLink}
-                  className={`w-full py-3 px-4 rounded-xl text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer active:scale-98 ${
-                    servicePlatform === 'whatsapp'
-                      ? 'bg-[#25D366] hover:bg-[#20ba5a]'
-                      : 'bg-[#229ED9] hover:bg-[#1c88bc]'
-                  }`}
+                  onClick={handleStartPlatformAuth}
+                  disabled={isStartingAuth}
+                  className="w-full py-3.5 px-4 rounded-xl text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer active:scale-98 bg-[#229ED9] hover:bg-[#1c88bc] disabled:opacity-50 min-h-[44px]"
                 >
-                  {servicePlatform === 'whatsapp' ? (
+                  {isStartingAuth ? (
                     <>
-                      <MessageSquare className="w-4 h-4 fill-white/20" />
-                      <span>Open WhatsApp & Receive 4-Digit Code</span>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>Connecting to Telegram bot...</span>
                     </>
                   ) : (
                     <>
                       <Send className="w-4 h-4" />
-                      <span>Connect @fitbymacro_bot on Telegram</span>
+                      <span>{telegramDeepLinkUrl ? 'Re-open @fitbymacro_bot on Telegram' : 'Connect @fitbymacro_bot on Telegram'}</span>
                     </>
                   )}
                 </button>
 
-                <div className="text-center text-[11px] text-[#1B3E09]/60">
-                  Enter the 4-digit verification code below:
+                {/* Clear instructions */}
+                <div className="bg-[#EBF3EC] rounded-xl p-3 text-xs text-[#1B3E09]/80 space-y-1.5">
+                  <div className="font-bold text-[#1B3E09] flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                    <span>How to receive your code:</span>
+                  </div>
+                  <ol className="list-decimal list-inside space-y-0.5 text-[11px] leading-relaxed">
+                    <li>Click the button above to open <strong>@fitbymacro_bot</strong> in Telegram</li>
+                    <li>Press <strong>Start</strong> in the chat</li>
+                    <li>Share your phone contact when requested by the bot</li>
+                    <li>Enter the received 4-digit OTP code below</li>
+                  </ol>
+                </div>
+
+                <div className="text-center text-[11px] font-semibold text-[#1B3E09]/70 pt-1">
+                  Enter your 4-digit verification code:
                 </div>
 
                 {/* 4-digit code entry */}
-                <div className="flex justify-center gap-2">
+                <div className="flex flex-col items-center gap-2">
                   <input
                     ref={otpInputRef}
                     type="text"
                     inputMode="numeric"
                     maxLength={4}
-                    placeholder="1234"
+                    placeholder="• • • •"
                     value={otpCode}
+                    disabled={isVerifyingOtp}
                     onKeyDown={handleNumericKeyDown}
                     onChange={(e) => {
                       const val = e.target.value.replace(/\D/g, '').slice(0, 4);
@@ -1258,22 +1287,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         handleVerifyOtp(val);
                       }
                     }}
-                    className="w-40 py-2.5 px-3 rounded-xl border border-[#1B3E09]/20 bg-white font-mono text-center font-black text-2xl tracking-widest text-[#1B3E09] focus:outline-hidden focus:border-[#1B3E09]"
+                    className="w-44 py-2.5 px-3 rounded-xl border border-[#1B3E09]/20 bg-white font-mono text-center font-black text-2xl tracking-[0.4em] text-[#1B3E09] focus:outline-hidden focus:border-[#1B3E09] disabled:opacity-50"
                   />
-                </div>
-
-                {/* Demo quick-fill helper for test users */}
-                <div className="text-center">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOtpCode('1234');
-                      handleVerifyOtp('1234');
-                    }}
-                    className="text-[11px] font-bold text-[#1B3E09]/70 hover:text-[#1B3E09] underline cursor-pointer"
-                  >
-                    Quick Test: Auto-fill Demo Code (1234)
-                  </button>
+                  {isVerifyingOtp && (
+                    <div className="flex items-center gap-1.5 text-xs text-[#1B3E09]/80 font-medium">
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#1B3E09]" />
+                      <span>Verifying code with server...</span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1503,7 +1524,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <div className="space-y-2 pt-1">
                     <button
                       type="button"
-                      onClick={openPlatformAuthLink}
+                      onClick={openPlatformBot}
                       className={`w-full py-3.5 px-4 rounded-xl text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md cursor-pointer active:scale-98 transition-all ${
                         servicePlatform === 'whatsapp' ? 'bg-[#25D366] hover:bg-[#20ba5a]' : 'bg-[#229ED9] hover:bg-[#1c88bc]'
                       }`}
@@ -1625,7 +1646,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <div className="space-y-2">
                     <button
                       type="button"
-                      onClick={openPlatformAuthLink}
+                      onClick={openPlatformBot}
                       className={`w-full py-3.5 px-4 rounded-xl text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md cursor-pointer active:scale-98 transition-all ${
                         servicePlatform === 'whatsapp' ? 'bg-[#25D366] hover:bg-[#20ba5a]' : 'bg-[#229ED9] hover:bg-[#1c88bc]'
                       }`}
