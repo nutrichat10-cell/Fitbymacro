@@ -312,7 +312,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   const handleVerifyOtp = async (codeToVerify?: string) => {
     const code = (codeToVerify ?? otpCode).trim();
-    if (!userToken && !/^\\d{4}$/.test(code)) {
+    if (!userToken && !/^\d{4}$/.test(code)) {
       setOtpError('Enter the 4-digit code sent by the selected platform.');
       return;
     }
