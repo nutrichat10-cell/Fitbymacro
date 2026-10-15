@@ -208,12 +208,14 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
   const [isVerifyingSession, setIsVerifyingSession] = useState<boolean>(true);
 
   // Login form state
+  const [nameInput, setNameInput] = useState<string>('');
   const [phoneCountryCode, setPhoneCountryCode] = useState<string>('+1');
   const [phoneNumberInput, setPhoneNumberInput] = useState<string>(initialPhone || '');
+  const [authChannel, setAuthChannel] = useState<'telegram' | 'whatsapp'>('telegram');
+  const [authDeepLinkUrl, setAuthDeepLinkUrl] = useState<string>('');
   const [otpCodeInput, setOtpCodeInput] = useState<string>('');
   const [authLoading, setAuthLoading] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string>('');
-  const [otpDevHint, setOtpDevHint] = useState<string>('');
 
   // Dashboard data & state
   const [dashboardData, setDashboardData] = useState<UserDashboardData | null>(null);
@@ -356,6 +358,10 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
   const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanNumber = phoneNumberInput.replace(/\D/g, '');
+    if (nameInput.trim().length < 2) {
+      setAuthError('Please enter your name');
+      return;
+    }
     if (!cleanNumber || cleanNumber.length < 5) {
       setAuthError('Please enter a valid phone number');
       return;
@@ -367,14 +373,12 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
     const fullPhone = `${phoneCountryCode}${cleanNumber}`;
 
     try {
-      const data = await startAuth(fullPhone);
-
-      if (data.devCode) {
-        setOtpDevHint(data.devCode);
-      } else {
-        setOtpDevHint('');
+      const data = await startAuth(nameInput.trim(), fullPhone, authChannel);
+      if (!data.deepLinkUrl) {
+        throw new Error('The server did not return a messaging link. Please try again.');
       }
-
+      setAuthDeepLinkUrl(data.deepLinkUrl);
+      setOtpCodeInput('');
       setAuthState('otp');
       setTimeout(() => {
         otpInputRef.current?.focus();
@@ -549,6 +553,13 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
 
           <form onSubmit={handleRequestOtp} className="space-y-4">
             <div className="space-y-1.5">
+              <label htmlFor="name-input" className="text-xs font-bold uppercase tracking-wider text-[#1B3E09]/80 block">
+                Full Name
+              </label>
+              <input id="name-input" type="text" autoComplete="name" minLength={2} maxLength={100} required value={nameInput} onChange={(e) => setNameInput(e.target.value)} placeholder="Your name" className="w-full px-4 py-3 rounded-xl border border-[#1B3E09]/15 bg-white text-sm font-semibold text-[#1B3E09] focus:outline-hidden focus:border-[#1B3E09] min-h-[44px]" />
+            </div>
+
+            <div className="space-y-1.5">
               <label htmlFor="phone-input" className="text-xs font-bold uppercase tracking-wider text-[#1B3E09]/80 block">
                 Phone Number
               </label>
@@ -577,6 +588,16 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                   />
                 </div>
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="auth-channel" className="text-xs font-bold uppercase tracking-wider text-[#1B3E09]/80 block">
+                Receive Code Through
+              </label>
+              <select id="auth-channel" value={authChannel} onChange={(e) => setAuthChannel(e.target.value as 'telegram' | 'whatsapp')} className="w-full px-4 py-3 rounded-xl border border-[#1B3E09]/15 bg-[#F9FBF9] text-sm font-semibold text-[#1B3E09] focus:outline-hidden focus:border-[#1B3E09] min-h-[44px]">
+                <option value="telegram">Telegram</option>
+                <option value="whatsapp">WhatsApp</option>
+              </select>
             </div>
 
             <button
@@ -646,8 +667,13 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
             </div>
             <h1 className="text-2xl font-black text-[#1B3E09] tracking-tight">Enter OTP Code</h1>
             <p className="text-xs sm:text-sm text-[#1B3E09]/70 leading-relaxed max-w-xs mx-auto">
-              We sent a 4-digit verification code to <span className="font-bold text-[#1B3E09]">{fullPhone}</span>.
+              Open {authChannel === 'telegram' ? 'Telegram' : 'WhatsApp'} and follow the prompts to receive a 4-digit code for <span className="font-bold text-[#1B3E09]">{fullPhone}</span>.
             </p>
+            {authDeepLinkUrl && (
+              <a href={authDeepLinkUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 mt-3 px-4 py-2.5 rounded-xl bg-[#1B3E09] text-white text-sm font-bold hover:bg-[#2A5C14] transition-colors">
+                Open {authChannel === 'telegram' ? 'Telegram' : 'WhatsApp'} to receive code
+              </a>
+            )}
           </div>
 
           {authError && (
@@ -680,19 +706,6 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                 />
               </div>
 
-              {/* Dev/Preview instant auto-fill button (only displayed if backend returned a console devCode) */}
-              {otpDevHint ? (
-                <div className="flex items-center justify-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setOtpCodeInput(otpDevHint)}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg cursor-pointer transition-colors"
-                  >
-                    <Check className="w-3 h-3" />
-                    <span>Auto-fill console test code ({otpDevHint})</span>
-                  </button>
-                </div>
-              ) : null}
             </div>
 
             <button

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, ArrowLeft, CheckCircle2, ShieldCheck, AlertCircle, Send } from 'lucide-react';
+import { ArrowRight, ArrowLeft, CheckCircle2, ShieldCheck, AlertCircle, Send, MessageSquare } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { startAuth, verifyOtp, setStoredToken } from '../services/authApi';
 
@@ -24,21 +24,33 @@ interface LoginOTPProps {
 
 export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, initialProfile: _initialProfile }) => {
   const [step, setStep] = useState<'phone' | 'telegram-prompt' | 'otp'>('phone');
+  const [fullName, setFullName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
+  const [channel, setChannel] = useState<'telegram' | 'whatsapp'>('telegram');
+  const [deepLinkUrl, setDeepLinkUrl] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  const TELEGRAM_BOT_USERNAME = "fitbymacro_bot";
-
   const handleRequestOTP = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!phoneNumber.trim()) return;
+    const normalizedPhone = phoneNumber.trim().replace(/[\s()-]/g, '');
+    if (fullName.trim().length < 2) {
+      setErrorMessage('Please enter your full name.');
+      return;
+    }
+    if (!/^\+[1-9]\d{7,14}$/.test(normalizedPhone)) {
+      setErrorMessage('Enter your phone number with country code, e.g. +14155550123.');
+      return;
+    }
     setIsLoading(true);
     setErrorMessage('');
 
     try {
-      await startAuth(phoneNumber.trim());
+      const result = await startAuth(fullName.trim(), normalizedPhone, channel);
+      if (!result.deepLinkUrl) throw new Error('The server did not return a messaging link.');
+      setDeepLinkUrl(result.deepLinkUrl);
+      setPhoneNumber(normalizedPhone);
       setIsLoading(false);
       setStep('telegram-prompt');
     } catch (err: any) {
@@ -48,9 +60,12 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
   };
 
   const openTelegramBot = () => {
-    const cleanPhoneNumber = phoneNumber.trim().replace(/[^0-9]/g, '');
-    const deepLinkUrl = `https://t.me/${TELEGRAM_BOT_USERNAME}?start=auth_${encodeURIComponent(cleanPhoneNumber)}`;
-    window.open(deepLinkUrl, '_blank');
+    if (!deepLinkUrl) {
+      setErrorMessage('Start the verification request first.');
+      setStep('phone');
+      return;
+    }
+    window.open(deepLinkUrl, '_blank', 'noopener,noreferrer');
     setStep('otp');
   };
 
@@ -108,15 +123,15 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
         <div className="text-left mb-6 space-y-1.5">
           <h1 className="text-2xl font-black text-[#1B3E09] tracking-tight">
             {step === 'phone' && 'Personal Dashboard'}
-            {step === 'telegram-prompt' && 'Get Code via Telegram'}
+            {step === 'telegram-prompt' && `Get Code via ${channel === 'telegram' ? 'Telegram' : 'WhatsApp'}`}
             {step === 'otp' && 'Enter 4-Digit Code'}
           </h1>
           <p className="text-[#1B3E09]/70 text-xs font-medium leading-relaxed">
             {step === 'phone' && 'Enter your phone number to view your nutrition stats.'}
-            {step === 'telegram-prompt' && 'Click below to open our Telegram bot and instantly receive your verification code.'}
+            {step === 'telegram-prompt' && `Open ${channel === 'telegram' ? 'Telegram' : 'WhatsApp'} and follow the prompts to receive your verification code.`}
             {step === 'otp' && (
               <span className="flex items-center gap-1.5 flex-wrap">
-                <span>Code sent to Telegram for <strong>{phoneNumber}</strong></span>
+                <span>Code sent via {channel === 'telegram' ? 'Telegram' : 'WhatsApp'} for <strong>{phoneNumber}</strong></span>
                 <button
                   type="button"
                   onClick={() => setStep('phone')}
@@ -142,11 +157,25 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
           <form onSubmit={handleRequestOTP} className="space-y-4">
             <div>
               <label className="block text-[11px] font-bold text-[#1B3E09]/80 uppercase tracking-wider mb-1.5">
-                Phone Number
+                Full Name
+              </label>
+              <input
+                type="text"
+                autoComplete="name"
+                placeholder="Alex Morgan"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                className="w-full bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-xl px-3.5 py-3 text-sm font-semibold text-[#1B3E09] focus:outline-none focus:border-[#1B3E09] focus:ring-1 focus:ring-[#1B3E09] transition-all"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-[#1B3E09]/80 uppercase tracking-wider mb-1.5">
+                Phone Number (include country code)
               </label>
               <input
                 type="tel"
-                placeholder="+1 (555) 000-0000"
+                placeholder="+14155550123"
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
                 className="w-full bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-xl px-3.5 py-3 text-sm font-semibold text-[#1B3E09] placeholder-[#1B3E09]/35 focus:outline-none focus:border-[#1B3E09] focus:ring-1 focus:ring-[#1B3E09] transition-all"
@@ -154,6 +183,18 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
                 autoFocus
               />
             </div>
+
+            <label className="block text-[11px] font-bold text-[#1B3E09]/80 uppercase tracking-wider mb-1.5">
+              Receive Code Through
+            </label>
+            <select
+              value={channel}
+              onChange={(e) => setChannel(e.target.value as 'telegram' | 'whatsapp')}
+              className="w-full bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-xl px-3.5 py-3 text-sm font-semibold text-[#1B3E09] focus:outline-none focus:border-[#1B3E09] transition-all"
+            >
+              <option value="telegram">Telegram</option>
+              <option value="whatsapp">WhatsApp</option>
+            </select>
 
             <button
               type="submit"
@@ -180,7 +221,7 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
                 <Send className="w-5 h-5" />
               </div>
               <p className="text-xs text-[#1B3E09]/80 font-medium">
-                We've generated your login code. Open Telegram to receive it from our bot.
+                Your secure verification link is ready. Open {channel === 'telegram' ? 'Telegram' : 'WhatsApp'} and follow the prompts to receive your code.
               </p>
             </div>
 
@@ -189,8 +230,8 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
               onClick={openTelegramBot}
               className="w-full bg-[#1B3E09] hover:bg-[#2A5C14] text-[#EBF3EC] hover:text-white font-bold text-sm py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm active:scale-[0.99]"
             >
-              <Send className="w-4 h-4" />
-              <span>Open Telegram Bot</span>
+              {channel === 'telegram' ? <Send className="w-4 h-4" /> : <MessageSquare className="w-4 h-4" />}
+              <span>Open {channel === 'telegram' ? 'Telegram' : 'WhatsApp'}</span>
             </button>
 
             <button
@@ -240,7 +281,7 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
                 onClick={openTelegramBot}
                 className="font-semibold text-[#1B3E09]/70 hover:text-[#1B3E09] underline cursor-pointer"
               >
-                Re-open Telegram Bot
+                Re-open {channel === 'telegram' ? 'Telegram' : 'WhatsApp'}
               </button>
               <button
                 type="button"
@@ -256,7 +297,7 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
         {/* Minimal Footer */}
         <div className="mt-8 pt-4 border-t border-[#1B3E09]/[0.06] flex items-center justify-center gap-1.5 text-[11px] text-[#1B3E09]/50 font-medium">
           <ShieldCheck className="w-3.5 h-3.5" />
-          <span>Encrypted via Telegram</span>
+          <span>Secure messaging verification</span>
         </div>
       </div>
     </div>
