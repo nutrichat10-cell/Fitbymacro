@@ -13,6 +13,7 @@ import { TokenAccessModal } from './components/TokenAccessModal';
 import { StickyMobileCta } from './components/StickyMobileCta';
 import { Footer } from './components/Footer';
 import { OnboardingData } from './types';
+import { clearStoredToken, getStoredToken, setStoredToken } from './services/authApi';
 import { ChevronUp } from 'lucide-react';
 
 export function App() {
@@ -41,7 +42,7 @@ export function App() {
       const params = new URLSearchParams(window.location.search);
       const view = params.get('view');
       const token = params.get('token');
-      if (token) return 'dashboard';
+      if (token || getStoredToken()) return 'dashboard';
       if (view === 'login') return 'login';
       if (view === 'dashboard') return 'dashboard';
       if (view === 'landing') return 'landing';
@@ -53,10 +54,24 @@ export function App() {
   const [dashboardToken, setDashboardToken] = useState<string | null>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      return params.get('token');
+      return params.get('token') || getStoredToken();
     }
     return null;
   });
+
+  // Migrate any legacy token query parameter into storage, then remove it from the URL.
+  // Session tokens should not remain in browser history, analytics, or referrer headers.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    const queryToken = url.searchParams.get('token');
+    if (queryToken) {
+      setStoredToken(queryToken);
+      setDashboardToken(queryToken);
+      url.searchParams.delete('token');
+      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+    }
+  }, []);
 
   // Ensure the website starts from the very beginning on OpeningScreen.tsx by default
   useEffect(() => {
@@ -141,11 +156,12 @@ export function App() {
   };
 
   const handleOpenDashboard = (token: string) => {
+    setStoredToken(token);
     setDashboardToken(token);
     setCurrentView('dashboard');
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
-      url.searchParams.set('token', token);
+      url.searchParams.delete('token');
       url.searchParams.delete('view');
       url.hash = '';
       window.history.pushState({}, '', url.pathname + url.search);
@@ -179,6 +195,7 @@ export function App() {
   };
 
   const handleLogout = () => {
+    clearStoredToken();
     setUserPhone(null);
     setDashboardToken(null);
     setCurrentView('landing');
