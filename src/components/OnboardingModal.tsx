@@ -33,6 +33,7 @@ import {
   MIN_SAFE_BMI,
 } from '../utils/nutritionCalculators';
 import { BrandLogo } from './BrandLogo';
+import { buildApiUrl, setStoredToken, startAuth, verifyOtp } from '../services/authApi';
 
 interface OnboardingModalProps {
   isOpen: boolean;
@@ -104,6 +105,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [otpCode, setOtpCode] = useState<string>('');
   const [isVerifyingOtp, setIsVerifyingOtp] = useState<boolean>(false);
   const [otpError, setOtpError] = useState<string>('');
+  const [otpMessage, setOtpMessage] = useState<string>('');
   const [authSuccess, setAuthSuccess] = useState<boolean>(false);
 
   // Step 7: Account Creation Pipeline Animation
@@ -279,33 +281,65 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   );
 
   // Step 6: Authentication handling
-  const handleVerifyOtp = (codeToVerify?: string) => {
+  const saveOnboardingProfile = async (token: string) => {
+    const response = await fetch(buildApiUrl('/api/profile'), {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        age,
+        heightCm,
+        currentWeightKg: weightKg,
+        sex,
+        activityLevel,
+        goal,
+        targetWeightKg: goal === 'maintenance' ? weightKg : targetWeightKg,
+        progressRateKgPerWeek: goal === 'maintenance' ? 0 : progressRateKgPerWeek,
+        goalPace: goal === 'maintenance' ? 'maintain' : 'moderate',
+        targetCalories: Math.round(targetCalories),
+        targetProteinG: targetProteinGrams,
+        targetCarbsG: targetCarbsGrams,
+        targetFatG: targetFatsGrams,
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.error || data.detail || 'Could not save your nutrition profile. Please retry.');
+    }
+  };
+
+  const handleVerifyOtp = async (codeToVerify?: string) => {
     const code = (codeToVerify ?? otpCode).trim();
+    if (!userToken && !/^\\d{4}$/.test(code)) {
+      setOtpError('Enter the 4-digit code sent by the selected platform.');
+      return;
+    }
     setIsVerifyingOtp(true);
     setOtpError('');
-
-    setTimeout(() => {
-      // In this system, code 1234 (or any 4-digit code in demo test) succeeds
-      if (code.length === 4) {
-        setIsVerifyingOtp(false);
-        setAuthSuccess(true);
-        // Generate unique token
-        const generatedToken = `${servicePlatform.toUpperCase().slice(0, 2)}-${Math.random()
-          .toString(36)
-          .substring(2, 8)
-          .toUpperCase()}`;
-        setUserToken(generatedToken);
-
-        // Advance to Step 7 (Account Creation)
-        setTimeout(() => {
-          setStep(7);
-          startAccountCreationPipeline();
-        }, 600);
-      } else {
-        setIsVerifyingOtp(false);
-        setOtpError('Invalid 4-digit code. Please enter the 4 digits sent to your device.');
+    setOtpMessage('');
+    try {
+      let token = userToken;
+      if (!token) {
+        const result = await verifyOtp(`${phoneCountryCode}${cleanPhone}`, code);
+        token = result.token || result.sessionToken || '';
+        if (!token) throw new Error('The server did not return a session token.');
+        setUserToken(token);
+        setStoredToken(token);
       }
-    }, 700);
+      await saveOnboardingProfile(token);
+      setIsVerifyingOtp(false);
+      setAuthSuccess(true);
+      setOtpMessage('Verification successful. Your profile has been saved.');
+      setTimeout(() => {
+        setStep(7);
+        startAccountCreationPipeline();
+      }, 600);
+    } catch (error) {
+      setIsVerifyingOtp(false);
+      setOtpError(error instanceof Error ? error.message : 'Verification failed. Please try again.');
+    }
   };
 
   // Step 7: Automated Account Creation Pipeline Animation
@@ -329,15 +363,24 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   };
 
   // Deep Link Launchers
-  const openPlatformAuthLink = () => {
-    const fullNumber = `${phoneCountryCode}${cleanPhone}`;
-    if (servicePlatform === 'whatsapp') {
-      const msg = encodeURIComponent(
-        `Hi! I'm ${name.trim() || 'there'}. I want to verify my Fitbymacro account and receive my 4-digit code.`
+  const openPlatformAuthLink = async () => {
+    const popup = window.open('about:blank', '_blank');
+    setOtpError('');
+    setOtpMessage('');
+    try {
+      const fullNumber = `${phoneCountryCode}${cleanPhone}`;
+      const result = await startAuth(name.trim(), fullNumber, servicePlatform);
+      if (!result.deepLinkUrl) throw new Error('The server did not return a messaging link.');
+      if (popup) popup.location.href = result.deepLinkUrl;
+      else window.location.href = result.deepLinkUrl;
+      setOtpMessage(
+        servicePlatform === 'whatsapp'
+          ? 'Send the prefilled WhatsApp message to receive your code.'
+          : 'Press Start and share your phone number in Telegram to receive your code.'
       );
-      window.open(`https://wa.me/19863056931?text=${msg}`, '_blank');
-    } else {
-      window.open(`https://t.me/fitbymacro_bot?start=auth_${encodeURIComponent(fullNumber)}`, '_blank');
+    } catch (error) {
+      popup?.close();
+      setOtpError(error instanceof Error ? error.message : 'Could not start verification.');
     }
   };
 
@@ -1262,20 +1305,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   />
                 </div>
 
-                {/* Demo quick-fill helper for test users */}
-                <div className="text-center">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOtpCode('1234');
-                      handleVerifyOtp('1234');
-                    }}
-                    className="text-[11px] font-bold text-[#1B3E09]/70 hover:text-[#1B3E09] underline cursor-pointer"
-                  >
-                    Quick Test: Auto-fill Demo Code (1234)
-                  </button>
-                </div>
+
               </div>
+
+              {otpMessage && (
+                <div className="rounded-xl border border-[#1B3E09]/10 bg-[#EBF3EC] p-3 text-xs text-[#1B3E09]">
+                  {otpMessage}
+                </div>
+              )}
 
               {/* Error state & Retry / change platform options */}
               {otpError && (
@@ -1526,7 +1563,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       onClick={() => {
                         onClose();
                         if (onOpenDashboardWithToken) {
-                          onOpenDashboardWithToken(userToken || 'TRIAL-ACTIVE');
+                          if (userToken) onOpenDashboardWithToken(userToken);
                         }
                       }}
                       className="w-full py-3 px-4 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-98"
@@ -1639,7 +1676,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       onClick={() => {
                         onClose();
                         if (onOpenDashboardWithToken) {
-                          onOpenDashboardWithToken(userToken || 'VIP-ACTIVE');
+                          if (userToken) onOpenDashboardWithToken(userToken);
                         }
                       }}
                       className="w-full py-3 px-4 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-98"
