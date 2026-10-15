@@ -18,8 +18,9 @@ export const API_BASE_URL = (
 export const AUTH_TOKEN_KEY = 'fitbymacro_auth_token';
 
 export interface StartAuthRequest {
+  name: string;
   phone: string;
-  channel?: 'telegram' | 'whatsapp' | 'console';
+  channel: 'telegram' | 'whatsapp';
 }
 
 export interface StartAuthResponse {
@@ -108,12 +109,9 @@ export function clearStoredToken(): void {
  * POST /api/auth/start
  * Initiates the authentication process for a given phone number.
  */
-export async function startAuth(phone: string, channel?: 'telegram' | 'whatsapp' | 'console'): Promise<StartAuthResponse> {
+export async function startAuth(name: string, phone: string, channel: 'telegram' | 'whatsapp'): Promise<StartAuthResponse> {
   const url = buildApiUrl('/api/auth/start');
-  const payload: StartAuthRequest = { phone };
-  if (channel) {
-    payload.channel = channel;
-  }
+  const payload: StartAuthRequest = { name, phone, channel };
 
   let response = await fetch(url, {
     method: 'POST',
