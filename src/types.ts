@@ -120,10 +120,11 @@ export interface UserDashboardData {
   user: {
     id: string;
     name: string;
+    firstName?: string;
+    lastName?: string;
     phoneNumber: string;
     goalPace: string;
     joinedDate: string;
-    token: string;
   };
   summary: {
     dailyGoal: number;

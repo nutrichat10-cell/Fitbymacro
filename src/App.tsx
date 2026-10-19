@@ -14,6 +14,7 @@ import { StickyMobileCta } from './components/StickyMobileCta';
 import { Footer } from './components/Footer';
 import { OnboardingData } from './types';
 import { ChevronUp } from 'lucide-react';
+import { handleLegacyUrlToken, getStoredToken, setStoredToken, clearStoredToken } from './services/authApi';
 
 export function App() {
   const [funnelOpen, setFunnelOpen] = useState<boolean>(false);
@@ -34,28 +35,26 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  // Safely check and migrate legacy ?token= in URL without leaving it in address bar
+  const hasLegacyTokenInUrl = typeof window !== 'undefined' && Boolean(new URLSearchParams(window.location.search).get('token'));
+  const initialResolvedToken = typeof window !== 'undefined' ? handleLegacyUrlToken() : null;
+
   // View state: 'landing' | 'login' | 'dashboard'
   // When opening the website (fitbymacro.com) it defaults to 'landing' starting from the top
   const [currentView, setCurrentView] = useState<'landing' | 'login' | 'dashboard'>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const view = params.get('view');
-      const token = params.get('token');
-      if (token) return 'dashboard';
+      if (hasLegacyTokenInUrl || view === 'dashboard') return 'dashboard';
       if (view === 'login') return 'login';
-      if (view === 'dashboard') return 'dashboard';
       if (view === 'landing') return 'landing';
     }
     return 'landing';
   });
 
-  // Read ?token=... from URL on initial load and handle browser back/forward
+  // Stored session token state (memory mirror of localStorage, NOT URL)
   const [dashboardToken, setDashboardToken] = useState<string | null>(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      return params.get('token');
-    }
-    return null;
+    return initialResolvedToken || (typeof window !== 'undefined' ? getStoredToken() : null);
   });
 
   // Ensure the website starts from the very beginning on OpeningScreen.tsx by default
@@ -69,10 +68,9 @@ export function App() {
 
     const params = new URLSearchParams(window.location.search);
     const view = params.get('view');
-    const token = params.get('token');
 
-    // Only when NOT explicitly accessing personal dashboard via ?view=login or ?token=...
-    if (!token && view !== 'login' && view !== 'dashboard') {
+    // Only when NOT explicitly accessing personal dashboard via ?view=login or ?view=dashboard
+    if (!hasLegacyTokenInUrl && view !== 'login' && view !== 'dashboard') {
       // Clean up any lingering query params (?view=landing) or hash anchors (#macro-calculator)
       if (window.location.search || window.location.hash) {
         window.history.replaceState(null, '', window.location.pathname);
@@ -96,21 +94,25 @@ export function App() {
 
       return () => clearTimeout(timer);
     }
-  }, []);
+  }, [hasLegacyTokenInUrl]);
 
   useEffect(() => {
     const handlePopState = () => {
+      // Safe cleanup of legacy URL token if any history entry contains it
+      handleLegacyUrlToken();
       const params = new URLSearchParams(window.location.search);
-      const token = params.get('token');
       const view = params.get('view');
+      const stored = getStoredToken();
 
-      setDashboardToken(token);
-      if (token) {
-        setCurrentView('dashboard');
-      } else if (view === 'login') {
+      setDashboardToken(stored);
+      if (view === 'login') {
         setCurrentView('login');
-      } else if (view === 'dashboard') {
-        setCurrentView('dashboard');
+      } else if (view === 'dashboard' || stored) {
+        if (view === 'dashboard') {
+          setCurrentView('dashboard');
+        } else {
+          setCurrentView('landing');
+        }
       } else {
         setCurrentView('landing');
         if (window.location.hash) {
@@ -140,15 +142,18 @@ export function App() {
     }
   };
 
-  const handleOpenDashboard = (token: string) => {
-    setDashboardToken(token);
+  const handleOpenDashboard = (token?: string) => {
+    if (token) {
+      setStoredToken(token);
+      setDashboardToken(token);
+    }
     setCurrentView('dashboard');
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
-      url.searchParams.set('token', token);
-      url.searchParams.delete('view');
+      url.searchParams.delete('token');
+      url.searchParams.set('view', 'dashboard');
       url.hash = '';
-      window.history.pushState({}, '', url.pathname + url.search);
+      window.history.pushState({}, '', url.pathname + (url.search ? url.search : ''));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
@@ -166,19 +171,25 @@ export function App() {
     }
   };
 
-  const handleLoginSuccess = (phone: string) => {
+  const handleLoginSuccess = (phone: string, token?: string) => {
+    if (token) {
+      setStoredToken(token);
+      setDashboardToken(token);
+    }
     setUserPhone(phone);
     setCurrentView('dashboard');
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
+      url.searchParams.delete('token');
       url.searchParams.set('view', 'dashboard');
       url.hash = '';
-      window.history.pushState({}, '', url.pathname + url.search);
+      window.history.pushState({}, '', url.pathname + (url.search ? url.search : ''));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
   const handleLogout = () => {
+    clearStoredToken();
     setUserPhone(null);
     setDashboardToken(null);
     setCurrentView('landing');

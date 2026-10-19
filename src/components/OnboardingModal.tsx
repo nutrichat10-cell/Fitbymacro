@@ -34,6 +34,17 @@ import {
 } from '../utils/nutritionCalculators';
 import { BrandLogo } from './BrandLogo';
 import { startAuth, verifyOtp, setStoredToken } from '../services/authApi';
+import {
+  COUNTRIES,
+  findCountryByIso,
+  formatAuthPhoneNumber,
+  detectCountryFromInternationalPhone,
+} from '../data/countries';
+
+// Defined range constants
+const AGE_RANGE = { min: 14, max: 100 };
+const HEIGHT_CM_RANGE = { min: 100, max: 250 };
+const WEIGHT_KG_RANGE = { min: 35, max: 300 };
 
 interface OnboardingModalProps {
   isOpen: boolean;
@@ -42,25 +53,6 @@ interface OnboardingModalProps {
   initialData?: Partial<OnboardingData> | null;
   onOpenDashboardWithToken?: (token: string) => void;
 }
-
-// Country code options for phone input
-const COUNTRY_CODES = [
-  { code: '+1', country: 'US/CA', flag: '🇺🇸' },
-  { code: '+972', country: 'IL', flag: '🇮🇱' },
-  { code: '+44', country: 'UK', flag: '🇬🇧' },
-  { code: '+61', country: 'AU', flag: '🇦🇺' },
-  { code: '+49', country: 'DE', flag: '🇩🇪' },
-  { code: '+33', country: 'FR', flag: '🇫🇷' },
-  { code: '+34', country: 'ES', flag: '🇪🇸' },
-  { code: '+39', country: 'IT', flag: '🇮🇹' },
-  { code: '+55', country: 'BR', flag: '🇧🇷' },
-  { code: '+91', country: 'IN', flag: '🇮🇳' },
-];
-
-// Defined range constants
-const AGE_RANGE = { min: 14, max: 100 };
-const HEIGHT_CM_RANGE = { min: 100, max: 250 };
-const WEIGHT_KG_RANGE = { min: 35, max: 300 };
 
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   isOpen,
@@ -98,8 +90,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   // Step 5: Name + Contact
   const [name, setName] = useState<string>('');
+  const [phoneCountryIso, setPhoneCountryIso] = useState<string>('US');
   const [phoneCountryCode, setPhoneCountryCode] = useState<string>('+1');
   const [phoneNumber, setPhoneNumber] = useState<string>('');
+  const [submittedPhone, setSubmittedPhone] = useState<string>('');
+  const [submittedCountry, setSubmittedCountry] = useState<string>('US');
 
   // Step 6: Authentication states
   const [otpCode, setOtpCode] = useState<string>('');
@@ -161,10 +156,19 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             setName(initialData.name);
           }
           if (initialData.phoneNumber) {
-            setPhoneNumber(initialData.phoneNumber.replace(/\D/g, ''));
+            setPhoneNumber(initialData.phoneNumber);
+            if (initialData.phoneNumber.startsWith('+')) {
+              const detected = detectCountryFromInternationalPhone(initialData.phoneNumber);
+              if (detected) {
+                setPhoneCountryIso(detected.country.iso);
+                setPhoneCountryCode(detected.country.dialCode);
+              }
+            }
           }
           if (initialData.phoneCountryCode) {
             setPhoneCountryCode(initialData.phoneCountryCode);
+            const found = COUNTRIES.find((c) => c.dialCode === initialData.phoneCountryCode);
+            if (found) setPhoneCountryIso(found.iso);
           }
         }
       }
@@ -255,9 +259,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const isStep3Valid = Boolean(activityLevel);
   const isStep4Valid = Boolean(servicePlatform);
 
-  const cleanPhone = phoneNumber.replace(/\D/g, '');
+  const formattedPhone = formatAuthPhoneNumber(phoneNumber, phoneCountryIso);
   const isNameValid = name.trim().length >= 2;
-  const isPhoneValid = cleanPhone.length >= 7;
+  const isPhoneValid = formattedPhone.isValid;
   const isStep5Valid = isNameValid && isPhoneValid;
 
   // Real Calculated Nutritional Profile
@@ -285,29 +289,37 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const handleVerifyOtp = async (codeToVerify?: string) => {
     const code = (codeToVerify ?? otpCode).trim();
     if (code.length !== 4) {
-      setOtpError('Please enter the 4-digit verification code sent to your Telegram.');
+      setOtpError('Please enter the 4-digit verification code.');
       return;
     }
     if (isVerifyingOtp) return;
 
-    const fullNumber = `${phoneCountryCode}${cleanPhone}`;
+    const phoneToVerify = submittedPhone || formatAuthPhoneNumber(phoneNumber, phoneCountryIso).fullPhone;
+    const countryToVerify = submittedCountry || phoneCountryIso;
+
     setIsVerifyingOtp(true);
     setOtpError('');
 
     try {
-      const data = await verifyOtp(fullNumber, code, {
-        name: name.trim(),
-        age,
-        heightCm,
-        weightKg,
-        sex,
-        goal,
-        targetWeightKg,
-        activityLevel,
-        targetCalories,
-        targetProteinGrams,
-        targetCarbsGrams,
-        targetFatsGrams,
+      const data = await verifyOtp({
+        phone: phoneToVerify,
+        code,
+        country: countryToVerify,
+        profile: {
+          name: name.trim(),
+          country: countryToVerify,
+          age,
+          heightCm,
+          weightKg,
+          sex,
+          goal,
+          targetWeightKg,
+          activityLevel,
+          targetCalories,
+          targetProteinGrams,
+          targetCarbsGrams,
+          targetFatsGrams,
+        },
       });
 
       const token = data.token || data.sessionToken;
@@ -326,34 +338,49 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         setStep(8);
       }, 700);
     } catch (err: any) {
-      setOtpError(err.message || 'Invalid or expired 4-digit code. Please check Telegram and try again.');
+      setOtpError(err.message || 'Invalid or expired 4-digit code. Please check your messages and try again.');
     } finally {
       setIsVerifyingOtp(false);
     }
   };
 
-  // Real Telegram challenge flow: POST /api/auth/start and open backend deepLinkUrl
+  // Real Telegram/WhatsApp challenge flow: POST /api/auth/start and open backend deepLinkUrl
   const handleStartPlatformAuth = async () => {
     if (isStartingAuth) return;
-    const fullNumber = `${phoneCountryCode}${cleanPhone}`;
+    const formatted = formatAuthPhoneNumber(phoneNumber, phoneCountryIso);
+    if (!formatted.isValid) {
+      setOtpError('Please enter a valid phone number');
+      return;
+    }
+
+    const fullNumber = formatted.fullPhone;
+    const countryToUse = formatted.countryIso;
+
+    setSubmittedPhone(fullNumber);
+    setSubmittedCountry(countryToUse);
     setIsStartingAuth(true);
     setOtpError('');
 
     try {
+      const channel = servicePlatform === 'whatsapp' ? 'whatsapp' : 'telegram';
       const data = await startAuth({
-        phone: fullNumber,
         name: name.trim(),
-        channel: 'telegram',
+        phone: fullNumber,
+        channel,
+        country: countryToUse,
       });
 
-      if (!data.deepLinkUrl) {
+      const linkToOpen = data.deepLinkUrl || (channel === 'whatsapp' ? data.whatsapp_link : data.telegram_link);
+      if (!linkToOpen && channel === 'telegram') {
         throw new Error('Backend did not return a valid Telegram challenge link. Please try again.');
       }
 
-      setTelegramDeepLinkUrl(data.deepLinkUrl);
-      window.open(data.deepLinkUrl, '_blank');
+      if (linkToOpen) {
+        setTelegramDeepLinkUrl(linkToOpen);
+        window.open(linkToOpen, '_blank');
+      }
     } catch (err: any) {
-      setOtpError(err.message || 'Failed to connect to Telegram bot. Please try again.');
+      setOtpError(err.message || 'Failed to connect to authentication bot. Please try again.');
     } finally {
       setIsStartingAuth(false);
     }
@@ -361,10 +388,19 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   // Re-open bot or open bot chat directly
   const openPlatformBot = () => {
-    if (telegramDeepLinkUrl) {
-      window.open(telegramDeepLinkUrl, '_blank');
+    if (servicePlatform === 'whatsapp') {
+      if (telegramDeepLinkUrl && telegramDeepLinkUrl.includes('wa.me')) {
+        window.open(telegramDeepLinkUrl, '_blank');
+      } else {
+        const text = encodeURIComponent(`Hey, my name is ${name.trim() || 'Member'}. Let's begin my Fit & Nutrition journey!`);
+        window.open(`https://wa.me/15550199?text=${text}`, '_blank');
+      }
     } else {
-      window.open('https://t.me/fitbymacro_bot', '_blank');
+      if (telegramDeepLinkUrl && !telegramDeepLinkUrl.includes('wa.me')) {
+        window.open(telegramDeepLinkUrl, '_blank');
+      } else {
+        window.open('https://t.me/fitbymacro_bot', '_blank');
+      }
     }
   };
 
@@ -1166,13 +1202,18 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </label>
                 <div className="flex gap-2">
                   <select
-                    value={phoneCountryCode}
-                    onChange={(e) => setPhoneCountryCode(e.target.value)}
+                    value={phoneCountryIso}
+                    onChange={(e) => {
+                      const newIso = e.target.value;
+                      setPhoneCountryIso(newIso);
+                      const c = findCountryByIso(newIso);
+                      setPhoneCountryCode(c.dialCode);
+                    }}
                     className="py-3 px-3 rounded-xl border border-[#1B3E09]/15 bg-[#F9FBF9] text-xs font-bold text-[#1B3E09] shrink-0 focus:outline-hidden focus:border-[#1B3E09] cursor-pointer"
                   >
-                    {COUNTRY_CODES.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.flag} {c.code} ({c.country})
+                    {COUNTRIES.map((c) => (
+                      <option key={c.iso} value={c.iso}>
+                        {c.flag} {c.dialCode} ({c.iso})
                       </option>
                     ))}
                   </select>
@@ -1183,13 +1224,19 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       id="input-phone"
                       ref={phoneInputRef}
                       type="tel"
-                      inputMode="numeric"
-                      placeholder="555 123 4567"
+                      inputMode="tel"
+                      placeholder={phoneCountryIso === 'US' ? '(555) 123-4567' : '050 000 0000'}
                       value={phoneNumber}
-                      onKeyDown={handleNumericKeyDown}
                       onChange={(e) => {
-                        const digitsOnly = e.target.value.replace(/\D/g, '');
-                        setPhoneNumber(digitsOnly);
+                        const val = e.target.value;
+                        setPhoneNumber(val);
+                        if (val.trim().startsWith('+')) {
+                          const detected = detectCountryFromInternationalPhone(val);
+                          if (detected) {
+                            setPhoneCountryIso(detected.country.iso);
+                            setPhoneCountryCode(detected.country.dialCode);
+                          }
+                        }
                       }}
                       className="w-full pl-10 pr-4 py-3 rounded-xl border border-[#1B3E09]/15 bg-white text-sm text-[#1B3E09] font-mono font-medium focus:outline-hidden focus:border-[#1B3E09]"
                     />
@@ -1225,28 +1272,40 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 <p className="text-xs sm:text-sm text-[#1B3E09]/70">
                   Authenticate your account for{' '}
                   <span className="font-mono font-bold text-[#1B3E09]">
-                    {phoneCountryCode} {phoneNumber}
+                    {submittedPhone || formatAuthPhoneNumber(phoneNumber, phoneCountryIso).fullPhone}
                   </span>
                 </p>
               </div>
 
-              {/* Action Button to launch Telegram Bot challenge */}
+              {/* Action Button to launch Telegram / WhatsApp Bot challenge */}
               <div className="p-4 rounded-2xl border border-[#1B3E09]/10 bg-[#F9FBF9] space-y-3">
                 <button
                   type="button"
                   onClick={handleStartPlatformAuth}
                   disabled={isStartingAuth}
-                  className="w-full py-3.5 px-4 rounded-xl text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer active:scale-98 bg-[#229ED9] hover:bg-[#1c88bc] disabled:opacity-50 min-h-[44px]"
+                  className={`w-full py-3.5 px-4 rounded-xl text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer active:scale-98 disabled:opacity-50 min-h-[44px] ${
+                    servicePlatform === 'whatsapp'
+                      ? 'bg-[#25D366] hover:bg-[#20ba5a]'
+                      : 'bg-[#229ED9] hover:bg-[#1c88bc]'
+                  }`}
                 >
                   {isStartingAuth ? (
                     <>
                       <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Connecting to Telegram bot...</span>
+                      <span>Connecting to {servicePlatform === 'whatsapp' ? 'WhatsApp' : 'Telegram'}...</span>
                     </>
                   ) : (
                     <>
-                      <Send className="w-4 h-4" />
-                      <span>{telegramDeepLinkUrl ? 'Re-open @fitbymacro_bot on Telegram' : 'Connect @fitbymacro_bot on Telegram'}</span>
+                      {servicePlatform === 'whatsapp' ? (
+                        <MessageSquare className="w-4 h-4 fill-white/20" />
+                      ) : (
+                        <Send className="w-4 h-4" />
+                      )}
+                      <span>
+                        {telegramDeepLinkUrl
+                          ? `Re-open ${servicePlatform === 'whatsapp' ? 'WhatsApp' : '@fitbymacro_bot on Telegram'}`
+                          : `Connect ${servicePlatform === 'whatsapp' ? 'on WhatsApp' : '@fitbymacro_bot on Telegram'}`}
+                      </span>
                     </>
                   )}
                 </button>
@@ -1257,12 +1316,20 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
                     <span>How to receive your code:</span>
                   </div>
-                  <ol className="list-decimal list-inside space-y-0.5 text-[11px] leading-relaxed">
-                    <li>Click the button above to open <strong>@fitbymacro_bot</strong> in Telegram</li>
-                    <li>Press <strong>Start</strong> in the chat</li>
-                    <li>Share your phone contact when requested by the bot</li>
-                    <li>Enter the received 4-digit OTP code below</li>
-                  </ol>
+                  {servicePlatform === 'whatsapp' ? (
+                    <ol className="list-decimal list-inside space-y-0.5 text-[11px] leading-relaxed">
+                      <li>Click the button above to open <strong>Fitbymacro</strong> in WhatsApp</li>
+                      <li>Send the verification message in WhatsApp</li>
+                      <li>Enter the received 4-digit OTP code below</li>
+                    </ol>
+                  ) : (
+                    <ol className="list-decimal list-inside space-y-0.5 text-[11px] leading-relaxed">
+                      <li>Click the button above to open <strong>@fitbymacro_bot</strong> in Telegram</li>
+                      <li>Press <strong>Start</strong> in the chat</li>
+                      <li>Share your phone contact when requested by the bot</li>
+                      <li>Enter the received 4-digit OTP code below</li>
+                    </ol>
+                  )}
                 </div>
 
                 <div className="text-center text-[11px] font-semibold text-[#1B3E09]/70 pt-1">

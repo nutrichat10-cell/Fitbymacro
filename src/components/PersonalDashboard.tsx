@@ -28,11 +28,18 @@ import {
   getStoredToken,
   setStoredToken,
   clearStoredToken,
+  handleLegacyUrlToken,
   startAuth,
   verifyOtp,
   getAuthMe,
   logout,
 } from '../services/authApi';
+import {
+  COUNTRIES,
+  findCountryByIso,
+  formatAuthPhoneNumber,
+  detectCountryFromInternationalPhone,
+} from '../data/countries';
 
 // =========================================================================
 // DATA CONTRACTS (Supplied by the Backend)
@@ -78,7 +85,6 @@ export interface UserDashboardData {
     phoneNumber: string;
     goalPace?: string;
     joinedDate?: string;
-    token: string;
   };
   nutritionTargets: {
     calories: number;
@@ -116,14 +122,6 @@ interface PersonalDashboardProps {
   initialView?: 'login' | 'dashboard';
 }
 
-const COUNTRY_CODES = [
-  { code: '+1', country: 'US/CA', flag: '🇺🇸' },
-  { code: '+972', country: 'IL', flag: '🇮🇱' },
-  { code: '+44', country: 'UK', flag: '🇬🇧' },
-  { code: '+49', country: 'DE', flag: '🇩🇪' },
-  { code: '+33', country: 'FR', flag: '🇫🇷' },
-  { code: '+61', country: 'AU', flag: '🇦🇺' },
-];
 
 // =========================================================================
 // CIRCULAR PROGRESS RING COMPONENT
@@ -209,8 +207,18 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
   const [isVerifyingSession, setIsVerifyingSession] = useState<boolean>(true);
 
   // Login form state
-  const [phoneCountryCode, setPhoneCountryCode] = useState<string>('+1');
+  const initialCountryFromPhone = initialPhone?.startsWith('+')
+    ? detectCountryFromInternationalPhone(initialPhone)?.country
+    : undefined;
+  const [phoneCountryIso, setPhoneCountryIso] = useState<string>(
+    initialCountryFromPhone ? initialCountryFromPhone.iso : 'US'
+  );
+  const [phoneCountryCode, setPhoneCountryCode] = useState<string>(
+    initialCountryFromPhone ? initialCountryFromPhone.dialCode : '+1'
+  );
   const [phoneNumberInput, setPhoneNumberInput] = useState<string>(initialPhone || '');
+  const [submittedPhone, setSubmittedPhone] = useState<string>('');
+  const [submittedCountry, setSubmittedCountry] = useState<string>('US');
   const [otpCodeInput, setOtpCodeInput] = useState<string>('');
   const [authLoading, setAuthLoading] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string>('');
@@ -252,7 +260,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
     setDataError('');
 
     try {
-      const url = buildApiUrl(`/api/dashboard?token=${encodeURIComponent(tokenToUse)}`);
+      const url = buildApiUrl('/api/dashboard');
       const response = await fetch(url, {
         headers: {
           'Authorization': `Bearer ${tokenToUse}`,
@@ -292,6 +300,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
     let isMounted = true;
 
     const verifySession = async () => {
+      handleLegacyUrlToken();
       const token = initialToken || getStoredToken();
 
       if (!token) {
@@ -356,8 +365,8 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
   // -----------------------------------------------------------------------
   const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanNumber = phoneNumberInput.replace(/\D/g, '');
-    if (!cleanNumber || cleanNumber.length < 5) {
+    const formatted = formatAuthPhoneNumber(phoneNumberInput, phoneCountryIso);
+    if (!formatted.isValid) {
       setAuthError('Please enter a valid phone number');
       return;
     }
@@ -365,12 +374,14 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
     setAuthLoading(true);
     setAuthError('');
 
-    const fullPhone = `${phoneCountryCode}${cleanNumber}`;
+    setSubmittedPhone(formatted.fullPhone);
+    setSubmittedCountry(formatted.countryIso);
 
     try {
       const data = await startAuth({
-        phone: fullPhone,
+        phone: formatted.fullPhone,
         channel: 'telegram',
+        country: formatted.countryIso,
       });
 
       if (!data.deepLinkUrl) {
@@ -396,8 +407,9 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
   // -----------------------------------------------------------------------
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanNumber = phoneNumberInput.replace(/\D/g, '');
-    const fullPhone = `${phoneCountryCode}${cleanNumber}`;
+    const phoneToVerify =
+      submittedPhone || formatAuthPhoneNumber(phoneNumberInput, phoneCountryIso).fullPhone;
+    const countryToVerify = submittedCountry || phoneCountryIso;
     const code = otpCodeInput.trim();
 
     if (!code || code.length !== 4) {
@@ -409,7 +421,11 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
     setAuthError('');
 
     try {
-      const data = await verifyOtp(fullPhone, code);
+      const data = await verifyOtp({
+        phone: phoneToVerify,
+        code,
+        country: countryToVerify,
+      });
 
       const receivedToken = data.token || data.sessionToken;
       if (!receivedToken) {
@@ -459,7 +475,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
 
     setIsLoggingMeal(true);
     try {
-      const url = buildApiUrl(`/api/dashboard/meal?token=${encodeURIComponent(activeToken)}`);
+      const url = buildApiUrl('/api/dashboard/meal');
       const res = await fetch(url, {
         method: 'POST',
         headers: {
@@ -467,7 +483,6 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
           'Authorization': `Bearer ${activeToken}`,
         },
         body: JSON.stringify({
-          token: activeToken,
           name: mealName.trim(),
           mealType,
           calories: Number(mealCalories) || 0,
@@ -560,13 +575,18 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
               </label>
               <div className="flex gap-2">
                 <select
-                  value={phoneCountryCode}
-                  onChange={(e) => setPhoneCountryCode(e.target.value)}
+                  value={phoneCountryIso}
+                  onChange={(e) => {
+                    const newIso = e.target.value;
+                    setPhoneCountryIso(newIso);
+                    const c = findCountryByIso(newIso);
+                    setPhoneCountryCode(c.dialCode);
+                  }}
                   className="py-3 px-3 rounded-xl border border-[#1B3E09]/15 bg-[#F9FBF9] text-xs font-bold text-[#1B3E09] shrink-0 focus:outline-hidden focus:border-[#1B3E09] cursor-pointer min-h-[44px]"
                 >
-                  {COUNTRY_CODES.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.flag} {c.code} ({c.country})
+                  {COUNTRIES.map((c) => (
+                    <option key={c.iso} value={c.iso}>
+                      {c.flag} {c.dialCode} ({c.iso})
                     </option>
                   ))}
                 </select>
@@ -575,9 +595,19 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                     id="phone-input"
                     type="tel"
                     inputMode="tel"
-                    placeholder="(555) 000-0000"
+                    placeholder={phoneCountryIso === 'US' ? '(555) 000-0000' : '050 000 0000'}
                     value={phoneNumberInput}
-                    onChange={(e) => setPhoneNumberInput(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setPhoneNumberInput(val);
+                      if (val.trim().startsWith('+')) {
+                        const detected = detectCountryFromInternationalPhone(val);
+                        if (detected) {
+                          setPhoneCountryIso(detected.country.iso);
+                          setPhoneCountryCode(detected.country.dialCode);
+                        }
+                      }
+                    }}
                     className="w-full px-4 py-3 rounded-xl border border-[#1B3E09]/15 bg-white text-sm font-semibold text-[#1B3E09] focus:outline-hidden focus:border-[#1B3E09] min-h-[44px]"
                     autoFocus
                   />
@@ -625,7 +655,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
   // VIEW B: OTP SCREEN (User receives & enters code)
   // =======================================================================
   if (authState === 'otp') {
-    const fullPhone = `${phoneCountryCode} ${phoneNumberInput}`;
+    const fullPhone = submittedPhone || `${phoneCountryCode} ${phoneNumberInput}`;
     return (
       <div className="min-h-screen bg-[#F9FBF9] text-[#1B3E09] flex flex-col justify-between p-4 sm:p-6 selection:bg-[#1B3E09] selection:text-[#EBF3EC]">
         {/* Top Header */}

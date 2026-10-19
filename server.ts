@@ -46,7 +46,6 @@ interface DashboardUserPayload {
     phoneNumber: string;
     goalPace: string;
     joinedDate: string;
-    token: string;
   };
   nutritionTargets: {
     calories: number;
@@ -110,7 +109,6 @@ const tokenDatabase: Record<string, DashboardUserPayload> = {
       phoneNumber: '+1 (555) 234-5678',
       goalPace: '1.0 lb / week (Moderate deficit)',
       joinedDate: 'Sep 15, 2026',
-      token: 'demo_user',
     },
     nutritionTargets: {
       calories: 2050,
@@ -280,7 +278,6 @@ const tokenDatabase: Record<string, DashboardUserPayload> = {
       phoneNumber: '+1 (555) 890-1234',
       goalPace: '0.5 lb / week (Slow & sustainable)',
       joinedDate: 'Sep 18, 2026',
-      token: 'fitbymacro_demo_token',
     },
     nutritionTargets: {
       calories: 2200,
@@ -411,7 +408,6 @@ tokenDatabase['tal_token'] = {
     phoneNumber: '+19863056931',
     goalPace: '1.0 lb / week (Deficit)',
     joinedDate: 'Sep 20, 2026',
-    token: 'tal_token',
   },
   nutritionTargets: {
     calories: 2150,
@@ -751,7 +747,6 @@ const resolveUserIdFromTokenOrPhone = resolveUserIdFromSessionToken;
  */
 async function getDashboardDataFromDb(
   userId: string,
-  requestedToken: string,
   userTimezone: string = 'Asia/Jerusalem'
 ): Promise<DashboardUserPayload | null> {
   try {
@@ -909,7 +904,6 @@ async function getDashboardDataFromDb(
         phoneNumber: user.phone_number,
         goalPace,
         joinedDate,
-        token: requestedToken,
       },
       nutritionTargets: {
         calories: dailyGoal,
@@ -2107,7 +2101,6 @@ async function startServer() {
             phoneNumber: cleanPhone,
             goalPace: profile?.weightLossPace ? `${profile.weightLossPace} pace` : '1.0 lb / week',
             joinedDate: 'Today',
-            token: tokenSlug,
           },
           nutritionTargets: {
             calories: targetCalories,
@@ -2195,7 +2188,7 @@ async function startServer() {
         (req.headers['x-forwarded-for'] || req.socket.remoteAddress) as string | undefined
       ).catch(() => {});
 
-      const userPayload = tokenDatabase[tokenSlug] || (await getDashboardDataFromDb(user.id, tokenSlug));
+      const userPayload = tokenDatabase[tokenSlug] || (await getDashboardDataFromDb(user.id));
 
       return res.status(200).json({
         success: true,
@@ -2417,7 +2410,7 @@ async function startServer() {
     const resolvedUserId = await resolveUserIdFromSessionToken(rawToken);
     if (resolvedUserId) {
       const userTz = (req.headers['x-timezone'] as string) || (req.query.tz as string) || 'Asia/Jerusalem';
-      const dbDashboard = await getDashboardDataFromDb(resolvedUserId, rawToken, userTz);
+      const dbDashboard = await getDashboardDataFromDb(resolvedUserId, userTz);
       if (dbDashboard) {
         tokenDatabase[rawToken] = dbDashboard;
         return res.json({
@@ -2430,9 +2423,9 @@ async function startServer() {
     // Explicit demo token handling (isolated strictly to demo tokens)
     let userData: DashboardUserPayload | null = null;
     if (rawToken === 'demo_user' || rawToken === 'demo') {
-      userData = tokenDatabase['demo_user'] || (await getDashboardDataFromDb('usr_demo_01', 'demo_user'));
+      userData = tokenDatabase['demo_user'] || (await getDashboardDataFromDb('usr_demo_01'));
     } else if (rawToken === 'tal_token' || rawToken === 'tal') {
-      userData = tokenDatabase['tal_token'] || (await getDashboardDataFromDb('usr_demo_tal', 'tal_token'));
+      userData = tokenDatabase['tal_token'] || (await getDashboardDataFromDb('usr_demo_tal'));
     }
 
     if (!userData) {
@@ -2451,6 +2444,7 @@ async function startServer() {
   };
 
   app.get('/api/dashboard', handleGetDashboard);
+  app.get('/api/dashboard/', handleGetDashboard);
   app.get('/api/dashboard/me', handleGetDashboard);
 
   /**
@@ -2526,7 +2520,6 @@ async function startServer() {
         phoneNumber: cleanPhone,
         goalPace: (goalPace as string)?.trim() || '1.0 lb / week',
         joinedDate: 'Today',
-        token: tokenSlug,
       },
       nutritionTargets: {
         calories: goalCalories,
@@ -2684,7 +2677,7 @@ async function startServer() {
 
     // Load fresh dashboard data after database write
     const userTz = (req.headers['x-timezone'] as string) || (req.query.tz as string) || 'Asia/Jerusalem';
-    const freshDbDashboard = await getDashboardDataFromDb(resolvedUserId, rawToken, userTz);
+    const freshDbDashboard = await getDashboardDataFromDb(resolvedUserId, userTz);
 
     if (freshDbDashboard) {
       tokenDatabase[rawToken] = freshDbDashboard;
@@ -2698,6 +2691,7 @@ async function startServer() {
   };
 
   app.post('/api/dashboard/meal', handleAddMeal);
+  app.post('/api/dashboard/meal/', handleAddMeal);
   app.post('/api/dashboard/log-meal', handleAddMeal);
 
   /**
@@ -2737,7 +2731,7 @@ async function startServer() {
       }
 
       const userTz = (req.headers['x-timezone'] as string) || (req.query.tz as string) || 'Asia/Jerusalem';
-      const updatedDashboard = await getDashboardDataFromDb(resolvedUserId, rawToken, userTz);
+      const updatedDashboard = await getDashboardDataFromDb(resolvedUserId, userTz);
       return res.json({ success: true, message: 'Meal deleted successfully', data: updatedDashboard });
     } catch (err: any) {
       console.error('[handleDeleteMeal Error]: Database deletion failed');
@@ -2747,6 +2741,7 @@ async function startServer() {
 
   app.delete('/api/dashboard/meal/:id', handleDeleteMeal);
   app.delete('/api/dashboard/meal', handleDeleteMeal);
+  app.delete('/api/dashboard/meal/', handleDeleteMeal);
 
   // Vite middleware for dev / static build for production
   if (process.env.NODE_ENV !== 'production') {

@@ -393,11 +393,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout, onBackToLanding,
             <span className="font-black text-xs sm:text-sm tracking-wider uppercase text-[#1B3E09]">
               FITBYMACRO
             </span>
-            {token && (
-              <span className="text-[10px] font-mono font-bold bg-[#EBF3EC] text-[#1B3E09] px-2 py-0.5 rounded-full border border-[#1B3E09]/[0.06] hidden md:inline-block">
-                Token: {token}
-              </span>
-            )}
           </div>
 
           {/* Right: WhatsApp secondary action + icon-only exit & logout with min 44x44px touch targets */}

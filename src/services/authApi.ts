@@ -10,8 +10,8 @@
  */
 
 export const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL ||
-  import.meta.env.VITE_API_URL ||
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL) ||
   'https://api.fitbymacro.com'
 ).replace(/\/+$/, '');
 
@@ -21,6 +21,7 @@ export interface StartAuthRequest {
   phone: string;
   name?: string;
   channel?: 'telegram' | 'whatsapp' | 'console';
+  country?: string; // ISO 3166-1 alpha-2, e.g. 'IL', 'US', 'GB'
 }
 
 export interface StartAuthResponse {
@@ -31,11 +32,14 @@ export interface StartAuthResponse {
   error?: string;
   detail?: string;
   deepLinkUrl?: string;
+  whatsapp_link?: string;
+  telegram_link?: string;
 }
 
 export interface VerifyOtpRequest {
   phone: string;
   code: string;
+  country?: string; // ISO 3166-1 alpha-2, e.g. 'IL', 'US', 'GB'
   profile?: Record<string, any>;
 }
 
@@ -107,28 +111,88 @@ export function clearStoredToken(): void {
 }
 
 /**
+ * Safely handles legacy ?token= in URL:
+ * 1. Checks if ?token= exists in window.location query params.
+ * 2. If present, only writes it to storage if NO valid token is already saved in localStorage.
+ * 3. Immediately removes the token query parameter from window.location using window.history.replaceState.
+ * 4. Never prints or logs the token.
+ * 5. Returns the active token (existing stored token or newly migrated token).
+ */
+export function handleLegacyUrlToken(): string | null {
+  if (typeof window === 'undefined') return null;
+
+  try {
+    const url = new URL(window.location.href);
+    const legacyToken = url.searchParams.get('token');
+    const existingToken = getStoredToken();
+
+    if (legacyToken) {
+      if (!existingToken) {
+        setStoredToken(legacyToken);
+      }
+      url.searchParams.delete('token');
+      const cleanPath = url.pathname + (url.search ? url.search : '') + url.hash;
+      window.history.replaceState(null, '', cleanPath);
+      return existingToken || legacyToken;
+    }
+
+    return existingToken;
+  } catch {
+    return getStoredToken();
+  }
+}
+
+/**
  * POST /api/auth/start
  * Initiates the authentication process for a given phone number and channel.
  * Returns opaque challenge deepLinkUrl from backend for Telegram.
  */
+/**
+ * POST /api/auth/start
+ * Initiates the authentication process for a given phone number and channel.
+ * Returns opaque challenge deepLinkUrl from backend for Telegram.
+ * Supports optional ISO 3166-1 alpha-2 country code.
+ */
 export async function startAuth(
   input: string | StartAuthRequest,
   channel?: 'telegram' | 'whatsapp' | 'console',
-  name?: string
+  nameOrCountry?: string,
+  country?: string
 ): Promise<StartAuthResponse> {
   const url = buildApiUrl('/api/auth/start');
-  const payload: StartAuthRequest =
-    typeof input === 'string'
-      ? {
-          phone: input.trim(),
-          ...(channel ? { channel } : {}),
-          ...(name?.trim() ? { name: name.trim() } : {}),
-        }
-      : {
-          phone: input.phone.trim(),
-          ...(input.name?.trim() ? { name: input.name.trim() } : {}),
-          ...(input.channel ? { channel: input.channel } : {}),
-        };
+  let payload: StartAuthRequest;
+
+  if (typeof input === 'string') {
+    let resolvedName: string | undefined;
+    let resolvedCountry: string | undefined;
+
+    if (country !== undefined) {
+      resolvedName = nameOrCountry;
+      resolvedCountry = country;
+    } else if (nameOrCountry) {
+      const trimmed = nameOrCountry.trim();
+      // If 3rd parameter is a 2-letter code (e.g. 'IL', 'US') and country was omitted, treat as country
+      if (trimmed.length === 2 && /^[A-Za-z]{2}$/.test(trimmed)) {
+        resolvedCountry = trimmed;
+      } else {
+        resolvedName = trimmed;
+      }
+    }
+
+    payload = {
+      phone: input.trim(),
+      ...(channel ? { channel } : {}),
+      ...(resolvedName && resolvedName.trim() ? { name: resolvedName.trim() } : {}),
+      ...(resolvedCountry && resolvedCountry.trim() ? { country: resolvedCountry.trim().toUpperCase() } : {}),
+    };
+  } else {
+    payload = {
+      phone: input.phone.trim(),
+      ...(input.channel ? { channel: input.channel } : {}),
+      ...(input.name && input.name.trim() ? { name: input.name.trim() } : {}),
+      ...(input.country && input.country.trim() ? { country: input.country.trim().toUpperCase() } : {}),
+    };
+  }
 
   const response = await fetch(url, {
     method: 'POST',
@@ -150,18 +214,53 @@ export async function startAuth(
 /**
  * POST /api/auth/verify-otp
  * Verifies the 4-digit OTP code against the backend and receives an authenticated session token.
+ * Supports optional ISO 3166-1 alpha-2 country code and user profile data.
  */
 export async function verifyOtp(
-  phone: string,
-  code: string,
-  profile?: Record<string, any>
+  phoneOrRequest: string | VerifyOtpRequest,
+  code?: string,
+  countryOrProfile?: string | Record<string, any>,
+  maybeProfile?: Record<string, any>
 ): Promise<VerifyOtpResponse> {
   const url = buildApiUrl('/api/auth/verify-otp');
-  const payload: VerifyOtpRequest = {
-    phone: phone.trim(),
-    code: code.trim(),
-    ...(profile ? { profile } : {}),
-  };
+  let payload: VerifyOtpRequest;
+
+  if (typeof phoneOrRequest === 'object') {
+    const profileCountry = phoneOrRequest.profile?.country;
+    const resolvedCountry =
+      phoneOrRequest.country?.trim() ||
+      (typeof profileCountry === 'string' ? profileCountry.trim() : undefined);
+
+    payload = {
+      phone: phoneOrRequest.phone.trim(),
+      code: (phoneOrRequest.code || '').trim(),
+      ...(resolvedCountry ? { country: resolvedCountry.toUpperCase() } : {}),
+      ...(phoneOrRequest.profile ? { profile: phoneOrRequest.profile } : {}),
+    };
+  } else {
+    let resolvedCountry: string | undefined;
+    let resolvedProfile: Record<string, any> | undefined;
+
+    if (typeof countryOrProfile === 'string') {
+      resolvedCountry = countryOrProfile.trim();
+      resolvedProfile = maybeProfile;
+    } else if (typeof countryOrProfile === 'object' && countryOrProfile !== null) {
+      resolvedProfile = countryOrProfile;
+      resolvedCountry =
+        typeof maybeProfile === 'string'
+          ? maybeProfile
+          : typeof countryOrProfile.country === 'string'
+          ? countryOrProfile.country
+          : undefined;
+    }
+
+    payload = {
+      phone: phoneOrRequest.trim(),
+      code: (code || '').trim(),
+      ...(resolvedCountry ? { country: resolvedCountry.toUpperCase() } : {}),
+      ...(resolvedProfile ? { profile: resolvedProfile } : {}),
+    };
+  }
 
   const response = await fetch(url, {
     method: 'POST',

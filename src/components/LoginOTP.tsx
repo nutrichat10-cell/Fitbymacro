@@ -2,6 +2,12 @@ import React, { useState } from 'react';
 import { ArrowRight, ArrowLeft, CheckCircle2, ShieldCheck, AlertCircle, Send } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { startAuth, verifyOtp, setStoredToken } from '../services/authApi';
+import {
+  COUNTRIES,
+  findCountryByIso,
+  formatAuthPhoneNumber,
+  detectCountryFromInternationalPhone,
+} from '../data/countries';
 
 interface LoginOTPProps {
   onLoginSuccess: (phoneNumber: string, token?: string) => void;
@@ -24,7 +30,10 @@ interface LoginOTPProps {
 
 export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, initialProfile: _initialProfile }) => {
   const [step, setStep] = useState<'phone' | 'telegram-prompt' | 'otp'>('phone');
+  const [countryIso, setCountryIso] = useState('US');
   const [phoneNumber, setPhoneNumber] = useState('');
+  const [submittedPhone, setSubmittedPhone] = useState('');
+  const [submittedCountry, setSubmittedCountry] = useState('US');
   const [otpCode, setOtpCode] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [telegramDeepLinkUrl, setTelegramDeepLinkUrl] = useState<string>('');
@@ -32,14 +41,22 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
 
   const handleRequestOTP = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!phoneNumber.trim()) return;
+    const formatted = formatAuthPhoneNumber(phoneNumber, countryIso);
+    if (!formatted.isValid) {
+      setErrorMessage('Please enter a valid phone number');
+      return;
+    }
+
     setIsLoading(true);
     setErrorMessage('');
+    setSubmittedPhone(formatted.fullPhone);
+    setSubmittedCountry(formatted.countryIso);
 
     try {
       const data = await startAuth({
-        phone: phoneNumber.trim(),
+        phone: formatted.fullPhone,
         channel: 'telegram',
+        country: formatted.countryIso,
       });
       if (!data.deepLinkUrl) {
         throw new Error('Backend did not return a valid Telegram challenge link. Please try again.');
@@ -69,15 +86,22 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
     setIsLoading(true);
     setErrorMessage('');
 
+    const phoneToVerify = submittedPhone || formatAuthPhoneNumber(phoneNumber, countryIso).fullPhone;
+    const countryToVerify = submittedCountry || countryIso;
+
     try {
-      const data = await verifyOtp(phoneNumber.trim(), otpCode.trim());
+      const data = await verifyOtp({
+        phone: phoneToVerify,
+        code: otpCode.trim(),
+        country: countryToVerify,
+      });
       const token = data.token || data.sessionToken;
       if (!token) {
         throw new Error('Verification succeeded on backend but no session token was provided.');
       }
       setStoredToken(token);
       setIsLoading(false);
-      onLoginSuccess(phoneNumber, token);
+      onLoginSuccess(phoneToVerify, token);
     } catch (err: any) {
       setIsLoading(false);
       setErrorMessage(err.message || 'Invalid or expired OTP');
@@ -126,7 +150,7 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
             {step === 'telegram-prompt' && 'Click below to open our Telegram bot and instantly receive your verification code.'}
             {step === 'otp' && (
               <span className="flex items-center gap-1.5 flex-wrap">
-                <span>Code sent to Telegram for <strong>{phoneNumber}</strong></span>
+                <span>Code sent to Telegram for <strong>{submittedPhone || phoneNumber}</strong></span>
                 <button
                   type="button"
                   onClick={() => setStep('phone')}
@@ -154,15 +178,40 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
               <label className="block text-[11px] font-bold text-[#1B3E09]/80 uppercase tracking-wider mb-1.5">
                 Phone Number
               </label>
-              <input
-                type="tel"
-                placeholder="+1 (555) 000-0000"
-                value={phoneNumber}
-                onChange={(e) => setPhoneNumber(e.target.value)}
-                className="w-full bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-xl px-3.5 py-3 text-sm font-semibold text-[#1B3E09] placeholder-[#1B3E09]/35 focus:outline-none focus:border-[#1B3E09] focus:ring-1 focus:ring-[#1B3E09] transition-all"
-                required
-                autoFocus
-              />
+              <div className="flex gap-2">
+                <select
+                  value={countryIso}
+                  onChange={(e) => setCountryIso(e.target.value)}
+                  className="py-3 px-2.5 rounded-xl border border-[#1B3E09]/[0.08] bg-[#F9FBF9] text-xs font-bold text-[#1B3E09] shrink-0 focus:outline-none focus:border-[#1B3E09] cursor-pointer"
+                >
+                  {COUNTRIES.map((c) => (
+                    <option key={c.iso} value={c.iso}>
+                      {c.flag} {c.dialCode} ({c.iso})
+                    </option>
+                  ))}
+                </select>
+                <div className="relative flex-1">
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    placeholder={countryIso === 'US' ? '(555) 000-0000' : '050 000 0000'}
+                    value={phoneNumber}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setPhoneNumber(val);
+                      if (val.trim().startsWith('+')) {
+                        const detected = detectCountryFromInternationalPhone(val);
+                        if (detected) {
+                          setCountryIso(detected.country.iso);
+                        }
+                      }
+                    }}
+                    className="w-full bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-xl px-3.5 py-3 text-sm font-semibold text-[#1B3E09] placeholder-[#1B3E09]/35 focus:outline-none focus:border-[#1B3E09] focus:ring-1 focus:ring-[#1B3E09] transition-all"
+                    required
+                    autoFocus
+                  />
+                </div>
+              </div>
             </div>
 
             <button
