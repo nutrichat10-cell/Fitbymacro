@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { query } from '../db';
 import crypto from 'crypto';
+import { formatMealTimestamp } from '../utils/dateTime';
 
 export interface MealItem {
   id: string;
@@ -151,12 +152,9 @@ export async function getDashboardDataFromDb(
       'SELECT * FROM meals WHERE user_id = $1 ORDER BY meal_time DESC LIMIT 100',
       [userId]
     );
-
     const allMeals: (MealItem & { rawMealTime: Date })[] = mealsRes.rows.map(m => {
       const d = new Date(m.meal_time);
-      const timeStr = isNaN(d.getTime())
-        ? '12:00 PM'
-        : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const timeStr = formatMealTimestamp(m.meal_time, userTimezone);
       return {
         id: m.id,
         name: m.name,

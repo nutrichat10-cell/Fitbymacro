@@ -4,7 +4,9 @@ import path from 'path';
 import crypto from 'crypto';
 import { createServer as createViteServer } from 'vite';
 import { Telegraf } from 'telegraf';
+import { GoogleGenAI, Type } from '@google/genai';
 import { query, getPool } from './src/db.ts';
+import { formatMealTimestamp } from './src/utils/dateTime.ts';
 
 interface MealItem {
   id: string;
@@ -648,6 +650,19 @@ const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "1234567890:AAEBOT_
 // Instantiate Telegraf bot
 export const bot = new Telegraf(TELEGRAM_BOT_TOKEN);
 
+// Instantiate Gemini API client
+export const ai = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  httpOptions: {
+    headers: {
+      'User-Agent': 'aistudio-build',
+    },
+  },
+});
+
+// In-flight deduplication set for Telegram webhook messages
+const inFlightMealLogs = new Set<string>();
+
 // Helper function to generate a cryptographically secure 4-digit verification code
 function generateVerificationCode(): string {
   return crypto.randomInt(1000, 10000).toString();
@@ -794,9 +809,7 @@ async function getDashboardDataFromDb(
 
     const allMeals: (MealItem & { rawMealTime: Date })[] = mealsRes.rows.map(m => {
       const d = new Date(m.meal_time);
-      const timeStr = isNaN(d.getTime())
-        ? '12:00 PM'
-        : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const timeStr = formatMealTimestamp(m.meal_time, userTimezone);
       return {
         id: m.id,
         name: m.name,
@@ -1024,7 +1037,7 @@ async function saveMealToDb(
         return {
           id: existing.id,
           name: existing.name,
-          time: isNaN(d.getTime()) ? '12:00 PM' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          time: formatMealTimestamp(existing.meal_time, 'Asia/Jerusalem'),
           mealType: existing.meal_type,
           calories: Number(existing.calories) || 0,
           protein: Number(existing.protein_g) || 0,
@@ -1128,7 +1141,7 @@ async function saveMealToDb(
     return {
       id: mealId,
       name: meal.name.trim() || 'Logged Meal',
-      time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      time: formatMealTimestamp(now, 'Asia/Jerusalem'),
       mealType: validMealType,
       calories: Math.max(0, Math.round(meal.calories)),
       protein: Math.max(0, Number(meal.protein) || 0),
@@ -1803,7 +1816,47 @@ async function startServer() {
     }
   });
 
+  // Telegraf meal message handlers (Text & Photo)
+  bot.on('text', async (ctx) => {
+    const text = ctx.message?.text?.trim() || '';
+    if (text.startsWith('/start')) return;
+
+    const chatId = ctx.chat?.id;
+    const fromId = ctx.from?.id;
+    const messageId = ctx.message?.message_id;
+
+    if (!chatId || !fromId) return;
+
+    const result = await processTelegramMealLog(chatId, fromId, messageId, text);
+    try {
+      if (result.replyMessage) {
+        await ctx.reply(result.replyMessage);
+      }
+    } catch (err) {
+      // Handled in delivery timing
+    }
+  });
+
+  bot.on('photo', async (ctx) => {
+    const caption = ctx.message?.caption?.trim() || 'Meal Photo';
+    const chatId = ctx.chat?.id;
+    const fromId = ctx.from?.id;
+    const messageId = ctx.message?.message_id;
+
+    if (!chatId || !fromId) return;
+
+    const result = await processTelegramMealLog(chatId, fromId, messageId, caption);
+    try {
+      if (result.replyMessage) {
+        await ctx.reply(result.replyMessage);
+      }
+    } catch (err) {
+      // Handled in delivery timing
+    }
+  });
+
   // 2. Telegram Webhook - Supports deep-linking payloads in the format /start FirstName_LastName_Code
+  // and real-time fast-acknowledged meal logging
   const handleTelegramWebhook = async (req: Request, res: Response) => {
     try {
       // 1. Process via Telegraf bot if valid Telegraf Update
@@ -1817,9 +1870,10 @@ async function startServer() {
       }
 
       const message = req.body?.message || req.body?.channel_post || req.body?.edited_message;
-      const text = (message?.text || '').trim();
+      const text = (message?.text || message?.caption || '').trim();
       const chatId = message?.chat?.id;
       const fromId = message?.from?.id;
+      const messageId = message?.message_id || Date.now();
 
       if (!text) {
         return res.status(200).json({ ok: true, note: 'No text message' });
@@ -1840,12 +1894,17 @@ async function startServer() {
         });
       }
 
-      // Generic message response
+      // Meal Logging Pipeline: Fast webhook acknowledgement + asynchronous idempotent execution
+      processTelegramMealLog(chatId, fromId, messageId, text).catch(err => {
+        console.error('[handleTelegramWebhook Meal Log Error]:', err.message);
+      });
+
+      // Immediately return 200 OK so Telegram server does not time out or retry
       return res.status(200).json({
         ok: true,
         chat_id: chatId,
         from_id: fromId,
-        reply: `Received! Log your meals anytime by sending a photo, voice note, or text.`
+        status: 'accepted',
       });
 
     } catch (err) {

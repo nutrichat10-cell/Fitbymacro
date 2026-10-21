@@ -24,6 +24,7 @@ import {
   Target,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { formatMealTimestamp } from '../utils/dateTime';
 
 interface MealRecord {
   id: number;
@@ -821,7 +822,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout, onBackToLanding,
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span className="font-mono text-[10px] font-bold bg-white text-[#1B3E09] px-2 py-1 rounded-md border border-[#1B3E09]/[0.08] shrink-0 group-hover:border-[#1B3E09]/30 transition-colors">
-                    {meal.time}
+                    {formatMealTimestamp(meal.time)}
                   </span>
 
                   <div className="min-w-0">

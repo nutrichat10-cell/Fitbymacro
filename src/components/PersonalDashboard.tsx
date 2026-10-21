@@ -21,6 +21,7 @@ import {
   Sparkles,
   Lock,
   Send,
+  Target,
 } from 'lucide-react';
 import BrandLogo from './BrandLogo';
 import {
@@ -40,6 +41,7 @@ import {
   formatAuthPhoneNumber,
   detectCountryFromInternationalPhone,
 } from '../data/countries';
+import { formatMealTimestamp } from '../utils/dateTime';
 
 // =========================================================================
 // DATA CONTRACTS (Supplied by the Backend)
@@ -79,12 +81,15 @@ export interface DayHistoryItem {
 export interface UserDashboardData {
   user: {
     id: string;
-    firstName: string;
+    firstName?: string;
     lastName?: string;
-    name: string;
-    phoneNumber: string;
+    name?: string;
+    phoneNumber?: string;
     goalPace?: string;
     joinedDate?: string;
+    goal?: string;
+    plan?: string;
+    nutritionPlan?: string;
   };
   nutritionTargets: {
     calories: number;
@@ -826,24 +831,80 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
     );
   }
 
-  // Backend calculations
-  const { user, nutritionTargets, summary, macros, meals, history } = dashboardData;
-  const caloriesConsumed = summary?.consumed ?? 0;
-  const caloriesTarget = nutritionTargets?.calories || summary?.dailyGoal || 2050;
-  const caloriesRemaining = Math.max(0, caloriesTarget - caloriesConsumed);
-  const caloriesPercent = Math.min(100, Math.round((caloriesConsumed / caloriesTarget) * 100));
+  // User identity handling: safely handle firstName, name, and fallback without hardcoding demo names
+  const user = dashboardData.user;
+  const displayName =
+    user?.firstName?.trim() ||
+    user?.name?.trim()?.split(/\s+/)[0] ||
+    user?.name?.trim() ||
+    'Member';
 
-  const proteinConsumed = macros?.protein?.consumed ?? 0;
-  const proteinTarget = nutritionTargets?.protein || macros?.protein?.target || 160;
-  const proteinRemaining = Math.max(0, proteinTarget - proteinConsumed);
+  // Nutrition plan handling: read authenticated server-backed user plan/goal
+  // Supports confirmed plan types: 'weight_loss' | 'lose_weight', 'muscle_gain' | 'build_muscle', 'maintenance' | 'maintain'
+  // If absent or unavailable, subtle fallback "Plan not set" is shown rather than guessing or inferring.
+  const rawPlan =
+    user?.plan ||
+    user?.goal ||
+    (user as any)?.nutritionPlan ||
+    (dashboardData as any)?.plan ||
+    (dashboardData as any)?.goal;
 
-  const carbsConsumed = macros?.carbs?.consumed ?? 0;
-  const carbsTarget = nutritionTargets?.carbs || macros?.carbs?.target || 210;
-  const carbsRemaining = Math.max(0, carbsTarget - carbsConsumed);
+  const formatNutritionPlan = (val?: string | null): string | null => {
+    if (!val || typeof val !== 'string') return null;
+    const normalized = val.trim().toLowerCase().replace(/[-_]/g, ' ');
+    if (normalized === 'weight loss' || normalized === 'lose weight') {
+      return 'Weight Loss';
+    }
+    if (normalized === 'muscle gain' || normalized === 'build muscle') {
+      return 'Muscle Gain';
+    }
+    if (normalized === 'maintenance' || normalized === 'maintain' || normalized === 'weight maintenance') {
+      return 'Weight Maintenance';
+    }
+    if (['weight loss', 'muscle gain', 'maintenance', 'weight maintenance'].includes(normalized)) {
+      return val
+        .split(' ')
+        .map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+        .join(' ');
+    }
+    return null;
+  };
 
-  const fatConsumed = macros?.fat?.consumed ?? 0;
-  const fatTarget = nutritionTargets?.fat || macros?.fat?.target || 65;
-  const fatRemaining = Math.max(0, fatTarget - fatConsumed);
+  const userPlan = formatNutritionPlan(rawPlan);
+
+  // Explicit nutrition target handling:
+  // Server returns targets in dashboardData.nutritionTargets or dashboardData.summary.
+  // Explicitly distinguish between positive targets and missing/zero targets.
+  // Do NOT silently replace 0 with hardcoded default targets (e.g. 2050, 160).
+  const rawCaloriesTarget = dashboardData.nutritionTargets?.calories ?? dashboardData.summary?.dailyGoal;
+  const hasCalorieTarget = typeof rawCaloriesTarget === 'number' && rawCaloriesTarget > 0;
+  const caloriesTarget = hasCalorieTarget ? rawCaloriesTarget : 0;
+  const caloriesConsumed = dashboardData.summary?.consumed ?? 0;
+  const caloriesRemaining = hasCalorieTarget ? Math.max(0, caloriesTarget - caloriesConsumed) : 0;
+  const caloriesPercent = hasCalorieTarget
+    ? Math.min(100, Math.round((caloriesConsumed / caloriesTarget) * 100))
+    : 0;
+
+  const rawProteinTarget = dashboardData.nutritionTargets?.protein ?? dashboardData.macros?.protein?.target;
+  const hasProteinTarget = typeof rawProteinTarget === 'number' && rawProteinTarget > 0;
+  const proteinTarget = hasProteinTarget ? rawProteinTarget : 0;
+  const proteinConsumed = dashboardData.macros?.protein?.consumed ?? 0;
+  const proteinRemaining = hasProteinTarget ? Math.max(0, proteinTarget - proteinConsumed) : 0;
+
+  const rawCarbsTarget = dashboardData.nutritionTargets?.carbs ?? dashboardData.macros?.carbs?.target;
+  const hasCarbsTarget = typeof rawCarbsTarget === 'number' && rawCarbsTarget > 0;
+  const carbsTarget = hasCarbsTarget ? rawCarbsTarget : 0;
+  const carbsConsumed = dashboardData.macros?.carbs?.consumed ?? 0;
+  const carbsRemaining = hasCarbsTarget ? Math.max(0, carbsTarget - carbsConsumed) : 0;
+
+  const rawFatTarget = dashboardData.nutritionTargets?.fat ?? dashboardData.macros?.fat?.target;
+  const hasFatTarget = typeof rawFatTarget === 'number' && rawFatTarget > 0;
+  const fatTarget = hasFatTarget ? rawFatTarget : 0;
+  const fatConsumed = dashboardData.macros?.fat?.consumed ?? 0;
+  const fatRemaining = hasFatTarget ? Math.max(0, fatTarget - fatConsumed) : 0;
+
+  const meals = dashboardData.meals || [];
+  const history = dashboardData.history || [];
 
   return (
     <div className="min-h-screen bg-[#F9FBF9] text-[#1B3E09] flex flex-col selection:bg-[#1B3E09] selection:text-[#EBF3EC]">
@@ -909,16 +970,28 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                 Personal Dashboard
               </span>
               <h1 className="text-2xl sm:text-3xl font-black text-[#1B3E09] tracking-tight">
-                Good to see you, {user.firstName}
+                Good to see you, {displayName}
               </h1>
               <p className="text-sm sm:text-base text-[#1B3E09]/75 mt-0.5 font-medium">
                 Here’s your nutrition for today.
               </p>
             </div>
 
-            <div className="flex items-center gap-2.5 self-start sm:self-auto bg-[#F9FBF9] border border-[#1B3E09]/10 px-3.5 py-2 rounded-2xl text-xs font-bold text-[#1B3E09]">
-              <div className="w-2 h-2 rounded-full bg-[#25D366] animate-pulse" />
-              <span>Synced via WhatsApp</span>
+            <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+              {/* Authenticated Nutrition Plan */}
+              <div className="flex items-center gap-2 bg-[#F9FBF9] border border-[#1B3E09]/10 px-3.5 py-2 rounded-2xl text-xs font-bold text-[#1B3E09]">
+                <Target className="w-3.5 h-3.5 text-[#1B3E09]/60 shrink-0" />
+                <span className="text-[#1B3E09]/60 font-semibold">Plan:</span>
+                <span className={userPlan ? 'text-[#1B3E09]' : 'text-[#1B3E09]/50 font-normal italic'}>
+                  {userPlan || 'Plan not set'}
+                </span>
+              </div>
+
+              {/* WhatsApp Sync Indicator */}
+              <div className="flex items-center gap-2.5 bg-[#F9FBF9] border border-[#1B3E09]/10 px-3.5 py-2 rounded-2xl text-xs font-bold text-[#1B3E09]">
+                <div className="w-2 h-2 rounded-full bg-[#25D366] animate-pulse" />
+                <span>Synced via WhatsApp</span>
+              </div>
             </div>
           </div>
         </section>
@@ -940,7 +1013,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                 </div>
               </div>
               <span className="px-2.5 py-1 rounded-full bg-[#EBF3EC] text-[#1B3E09] text-[11px] font-black tracking-wide">
-                {caloriesPercent}%
+                {hasCalorieTarget ? `${caloriesPercent}%` : 'No Target'}
               </span>
             </div>
 
@@ -955,10 +1028,10 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                 trackColor="#EBF3EC"
               >
                 <span className="text-3xl font-black text-[#1B3E09] tracking-tight leading-none">
-                  {caloriesRemaining.toLocaleString()}
+                  {hasCalorieTarget ? caloriesRemaining.toLocaleString() : '—'}
                 </span>
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#1B3E09]/60 mt-1">
-                  kcal remaining
+                  {hasCalorieTarget ? 'kcal remaining' : 'No target set'}
                 </span>
               </CircularProgressRing>
 
@@ -979,12 +1052,16 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                     Daily Goal (Target)
                   </span>
                   <div className="text-base font-bold text-[#1B3E09]/80 font-mono">
-                    {caloriesTarget.toLocaleString()} kcal
+                    {hasCalorieTarget ? `${caloriesTarget.toLocaleString()} kcal` : 'Not configured'}
                   </div>
                 </div>
 
                 <div className="inline-block px-3 py-1 rounded-xl bg-[#EBF3EC] text-[11px] font-black text-[#1B3E09]">
-                  {caloriesRemaining > 0 ? `${caloriesRemaining.toLocaleString()} kcal left for dinner/snack` : 'Calorie target reached!'}
+                  {!hasCalorieTarget
+                    ? 'No daily calorie target set'
+                    : caloriesRemaining > 0
+                    ? `${caloriesRemaining.toLocaleString()} kcal left for dinner/snack`
+                    : 'Calorie target reached!'}
                 </div>
               </div>
             </div>
@@ -1021,10 +1098,10 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                   </CircularProgressRing>
                   <span className="text-xs font-black text-[#1B3E09] mt-2 block">Protein</span>
                   <span className="text-[10px] text-[#1B3E09]/60 font-medium font-mono">
-                    {proteinConsumed} / {proteinTarget}g
+                    {proteinConsumed} / {hasProteinTarget ? `${proteinTarget}g` : '—'}
                   </span>
                   <span className="text-[9px] font-bold text-emerald-800 bg-emerald-100/70 px-1.5 py-0.5 rounded-md mt-1">
-                    {proteinRemaining}g left
+                    {hasProteinTarget ? `${proteinRemaining}g left` : 'No target'}
                   </span>
                 </div>
 
@@ -1042,10 +1119,10 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                   </CircularProgressRing>
                   <span className="text-xs font-black text-[#1B3E09] mt-2 block">Carbs</span>
                   <span className="text-[10px] text-[#1B3E09]/60 font-medium font-mono">
-                    {carbsConsumed} / {carbsTarget}g
+                    {carbsConsumed} / {hasCarbsTarget ? `${carbsTarget}g` : '—'}
                   </span>
                   <span className="text-[9px] font-bold text-amber-900 bg-amber-100/70 px-1.5 py-0.5 rounded-md mt-1">
-                    {carbsRemaining}g left
+                    {hasCarbsTarget ? `${carbsRemaining}g left` : 'No target'}
                   </span>
                 </div>
 
@@ -1063,10 +1140,10 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                   </CircularProgressRing>
                   <span className="text-xs font-black text-[#1B3E09] mt-2 block">Fat</span>
                   <span className="text-[10px] text-[#1B3E09]/60 font-medium font-mono">
-                    {fatConsumed} / {fatTarget}g
+                    {fatConsumed} / {hasFatTarget ? `${fatTarget}g` : '—'}
                   </span>
                   <span className="text-[9px] font-bold text-cyan-950 bg-cyan-100/70 px-1.5 py-0.5 rounded-md mt-1">
-                    {fatRemaining}g left
+                    {hasFatTarget ? `${fatRemaining}g left` : 'No target'}
                   </span>
                 </div>
               </div>
@@ -1117,7 +1194,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                       <h3 className="text-sm font-bold text-[#1B3E09]">{meal.name}</h3>
                       <span className="text-xs text-[#1B3E09]/50 font-medium flex items-center gap-1">
                         <Clock className="w-3 h-3" />
-                        {meal.time}
+                        {formatMealTimestamp(meal.time)}
                       </span>
                     </div>
                     {meal.description && (
@@ -1199,7 +1276,10 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
             <div className="space-y-2.5">
               {history.map((day, idx) => {
                 const isExpanded = expandedDayIndex === idx;
-                const percent = Math.min(100, Math.round((day.calories.consumed / day.calories.target) * 100));
+                const percent =
+                  day.calories.target > 0
+                    ? Math.min(100, Math.round((day.calories.consumed / day.calories.target) * 100))
+                    : 0;
                 return (
                   <div
                     key={day.date}
@@ -1223,7 +1303,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                       <div className="flex items-center gap-3 flex-wrap">
                         <div className="font-mono text-xs">
                           <span className="font-black text-[#1B3E09]">{day.calories.consumed}</span>
-                          <span className="text-[#1B3E09]/50"> / {day.calories.target} kcal</span>
+                          <span className="text-[#1B3E09]/50"> / {day.calories.target > 0 ? `${day.calories.target} kcal` : '—'}</span>
                         </div>
 
                         <div className="hidden sm:flex items-center gap-1.5 text-[11px] font-mono">
@@ -1235,7 +1315,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                         </div>
 
                         <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-900">
-                          {percent}% Target Met
+                          {day.calories.target > 0 ? `${percent}% Target Met` : 'No Target'}
                         </span>
 
                         {isExpanded ? (
@@ -1253,19 +1333,19 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                           <div className="p-2 rounded-xl bg-[#F9FBF9] border border-[#1B3E09]/10">
                             <span className="text-[10px] uppercase font-bold text-[#1B3E09]/60 block">Protein</span>
                             <span className="font-black text-sm text-[#1B3E09]">
-                              {day.macros.protein.consumed} / {day.macros.protein.target}g
+                              {day.macros.protein.consumed} / {day.macros.protein.target > 0 ? `${day.macros.protein.target}g` : '—'}
                             </span>
                           </div>
                           <div className="p-2 rounded-xl bg-[#F9FBF9] border border-[#1B3E09]/10">
                             <span className="text-[10px] uppercase font-bold text-[#1B3E09]/60 block">Carbs</span>
                             <span className="font-black text-sm text-[#1B3E09]">
-                              {day.macros.carbs.consumed} / {day.macros.carbs.target}g
+                              {day.macros.carbs.consumed} / {day.macros.carbs.target > 0 ? `${day.macros.carbs.target}g` : '—'}
                             </span>
                           </div>
                           <div className="p-2 rounded-xl bg-[#F9FBF9] border border-[#1B3E09]/10">
                             <span className="text-[10px] uppercase font-bold text-[#1B3E09]/60 block">Fat</span>
                             <span className="font-black text-sm text-[#1B3E09]">
-                              {day.macros.fat.consumed} / {day.macros.fat.target}g
+                              {day.macros.fat.consumed} / {day.macros.fat.target > 0 ? `${day.macros.fat.target}g` : '—'}
                             </span>
                           </div>
                         </div>

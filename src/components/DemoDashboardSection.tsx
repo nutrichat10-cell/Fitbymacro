@@ -15,6 +15,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { MealItem } from '../types';
+import { formatMealTimestamp } from '../utils/dateTime';
 
 interface DemoDashboardSectionProps {
   onAccessDemoPersonal: () => void;
@@ -350,7 +351,7 @@ export const DemoDashboardSection: React.FC<DemoDashboardSectionProps> = ({
                       <span className="font-bold text-[#1B3E09] text-sm truncate">{meal.name}</span>
                       <span className="text-[11px] text-[#1B3E09]/60 font-mono flex items-center gap-1">
                         <Clock className="w-3 h-3 text-[#1B3E09]/50" />
-                        <span>{meal.time}</span>
+                        <span>{formatMealTimestamp(meal.time)}</span>
                       </span>
                     </div>
                     <p className="text-xs text-[#1B3E09]/70 font-medium">{meal.description}</p>

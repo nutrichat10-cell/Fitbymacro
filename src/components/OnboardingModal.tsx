@@ -33,7 +33,7 @@ import {
   MIN_SAFE_BMI,
 } from '../utils/nutritionCalculators';
 import { BrandLogo } from './BrandLogo';
-import { startAuth, verifyOtp, setStoredToken } from '../services/authApi';
+import { startAuth, verifyOtp, setStoredToken, getStoredToken } from '../services/authApi';
 import {
   COUNTRIES,
   findCountryByIso,
@@ -307,6 +307,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         country: countryToVerify,
         profile: {
           name: name.trim(),
+          phone: phoneToVerify,
+          phoneNumber: phoneToVerify,
           country: countryToVerify,
           age,
           heightCm,
@@ -315,10 +317,18 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           goal,
           targetWeightKg,
           activityLevel,
+          // Exact field names expected across backend endpoints and nutrition calculators
+          dailyGoal: targetCalories,
+          targetDailyCalories: targetCalories,
           targetCalories,
+          targetProtein: targetProteinGrams,
           targetProteinGrams,
+          targetCarbs: targetCarbsGrams,
           targetCarbsGrams,
+          targetFat: targetFatsGrams,
           targetFatsGrams,
+          weightLossPace: `${progressRateKgPerWeek} kg/week`,
+          goalPace: `${progressRateKgPerWeek} kg/week`,
         },
       });
 
@@ -1614,7 +1624,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       onClick={() => {
                         onClose();
                         if (onOpenDashboardWithToken) {
-                          onOpenDashboardWithToken(userToken || 'TRIAL-ACTIVE');
+                          onOpenDashboardWithToken(userToken || getStoredToken() || '');
                         }
                       }}
                       className="w-full py-3 px-4 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-98"
@@ -1727,7 +1737,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       onClick={() => {
                         onClose();
                         if (onOpenDashboardWithToken) {
-                          onOpenDashboardWithToken(userToken || 'VIP-ACTIVE');
+                          onOpenDashboardWithToken(userToken || getStoredToken() || '');
                         }
                       }}
                       className="w-full py-3 px-4 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-98"
