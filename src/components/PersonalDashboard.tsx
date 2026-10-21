@@ -41,7 +41,7 @@ import {
   formatAuthPhoneNumber,
   detectCountryFromInternationalPhone,
 } from '../data/countries';
-import { formatMealTimestamp } from '../utils/dateTime';
+import { formatMealTimestamp, getUserBrowserTimezone } from '../utils/dateTime';
 
 // =========================================================================
 // DATA CONTRACTS (Supplied by the Backend)
@@ -263,11 +263,13 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
     setDataError('');
 
     try {
-      const url = buildApiUrl('/api/dashboard');
+      const browserTz = getUserBrowserTimezone();
+      const url = buildApiUrl(`/api/dashboard?tz=${encodeURIComponent(browserTz)}`);
       const response = await fetch(url, {
         headers: {
           'Authorization': `Bearer ${tokenToUse}`,
           'Content-Type': 'application/json',
+          'X-Timezone': browserTz,
         },
       });
 
@@ -309,16 +311,6 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
       if (!token) {
         if (isMounted) {
           setActiveToken('');
-          setAuthState('login');
-          setIsVerifyingSession(false);
-          setDataLoading(false);
-        }
-        return;
-      }
-
-      if (initialView === 'login') {
-        if (isMounted) {
-          setActiveToken(token);
           setAuthState('login');
           setIsVerifyingSession(false);
           setDataLoading(false);
@@ -387,19 +379,20 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
         country: formatted.countryIso,
       });
 
-      if (!data.deepLinkUrl) {
-        throw new Error('Backend did not return a valid Telegram challenge link. Please try again.');
+      if (data.deepLinkUrl) {
+        setTelegramDeepLinkUrl(data.deepLinkUrl);
       }
 
-      setTelegramDeepLinkUrl(data.deepLinkUrl);
-      window.open(data.deepLinkUrl, '_blank');
+      if (data.devCode) {
+        setOtpCodeInput(data.devCode);
+      }
 
       setAuthState('otp');
       setTimeout(() => {
         otpInputRef.current?.focus();
       }, 100);
     } catch (err: any) {
-      setAuthError(err.message || 'Error generating Telegram verification code');
+      setAuthError(err.message || 'Error generating verification code');
     } finally {
       setAuthLoading(false);
     }
@@ -484,6 +477,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${activeToken}`,
+          'X-Timezone': getUserBrowserTimezone(),
         },
         body: JSON.stringify({
           name: mealName.trim(),
@@ -685,7 +679,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
             </div>
             <h1 className="text-2xl font-black text-[#1B3E09] tracking-tight">Enter OTP Code</h1>
             <p className="text-xs sm:text-sm text-[#1B3E09]/70 leading-relaxed max-w-xs mx-auto">
-              We generated your Telegram challenge. Open <strong className="text-[#1B3E09]">@fitbymacro_bot</strong>, press Start, share contact when prompted, and enter the 4-digit code sent to <span className="font-bold text-[#1B3E09]">{fullPhone}</span>.
+              Please enter the 4-digit verification code sent for <span className="font-bold text-[#1B3E09]">{fullPhone}</span>.
             </p>
           </div>
 
@@ -719,7 +713,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                 />
               </div>
 
-              {/* Re-open Telegram Bot challenge link */}
+              {/* Optional Telegram Bot link if received via Telegram */}
               {telegramDeepLinkUrl ? (
                 <div className="flex items-center justify-center gap-2 pt-1">
                   <button
@@ -728,7 +722,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-[#229ED9] bg-[#229ED9]/10 hover:bg-[#229ED9]/20 border border-[#229ED9]/30 px-3 py-1.5 rounded-xl cursor-pointer transition-colors"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>Re-open @fitbymacro_bot on Telegram</span>
+                    <span>View code in @fitbymacro_bot</span>
                   </button>
                 </div>
               ) : null}

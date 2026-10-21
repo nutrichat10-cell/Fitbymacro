@@ -9,6 +9,8 @@
  * - POST /api/auth/logout
  */
 
+import { getUserBrowserTimezone } from '../utils/dateTime';
+
 export const API_BASE_URL = (
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL) ||
@@ -198,6 +200,7 @@ export async function startAuth(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      'X-Timezone': getUserBrowserTimezone(),
     },
     body: JSON.stringify(payload),
   });
@@ -266,6 +269,7 @@ export async function verifyOtp(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      'X-Timezone': getUserBrowserTimezone(),
     },
     body: JSON.stringify(payload),
   });
@@ -305,6 +309,7 @@ export async function getAuthMe(token: string): Promise<AuthMeResponse> {
       headers: {
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json',
+        'X-Timezone': getUserBrowserTimezone(),
       },
     });
 
@@ -350,6 +355,7 @@ export async function logout(token?: string): Promise<LogoutResponse> {
   const url = buildApiUrl('/api/auth/logout');
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'X-Timezone': getUserBrowserTimezone(),
   };
 
   if (token) {

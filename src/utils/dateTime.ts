@@ -4,7 +4,32 @@
  * Example: 2026-10-20T22:21:45.000Z -> "21.10.2026 · 01:21"
  */
 
-export const DEFAULT_TIMEZONE = 'Asia/Jerusalem';
+export function getUserBrowserTimezone(): string {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (tz && isValidTimezone(tz)) return tz;
+  } catch {}
+  return 'UTC';
+}
+
+export function isValidTimezone(tz?: string | null): boolean {
+  if (!tz || typeof tz !== 'string') return false;
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: tz.trim() });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function resolveValidTimezone(candidate?: string | null, fallback: string = 'UTC'): string {
+  if (candidate && isValidTimezone(candidate.trim())) {
+    return candidate.trim();
+  }
+  return fallback;
+}
+
+export const DEFAULT_TIMEZONE = typeof window !== 'undefined' ? getUserBrowserTimezone() : 'UTC';
 
 /**
  * Formats any Date object, ISO string, or timestamp into:
@@ -12,7 +37,7 @@ export const DEFAULT_TIMEZONE = 'Asia/Jerusalem';
  */
 export function formatMealTimestamp(
   rawTime: Date | string | number | null | undefined,
-  timeZone: string = DEFAULT_TIMEZONE
+  timeZone?: string
 ): string {
   if (!rawTime) return '';
 
@@ -29,9 +54,11 @@ export function formatMealTimestamp(
     return String(rawTime);
   }
 
+  const targetTz = resolveValidTimezone(timeZone, DEFAULT_TIMEZONE);
+
   try {
     const parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone: timeZone || DEFAULT_TIMEZONE,
+      timeZone: targetTz,
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
@@ -55,10 +82,11 @@ export function formatMealTimestamp(
 /**
  * Returns a standardized local date string (YYYY-MM-DD) in the user's timezone.
  */
-export function getLocalDateStr(d: Date, timeZone: string = DEFAULT_TIMEZONE): string {
+export function getLocalDateStr(d: Date, timeZone?: string): string {
+  const targetTz = resolveValidTimezone(timeZone, DEFAULT_TIMEZONE);
   try {
     return new Intl.DateTimeFormat('en-CA', {
-      timeZone: timeZone || DEFAULT_TIMEZONE,
+      timeZone: targetTz,
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',

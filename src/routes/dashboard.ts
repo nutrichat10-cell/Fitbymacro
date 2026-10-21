@@ -2,7 +2,7 @@ import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { query } from '../db';
 import crypto from 'crypto';
-import { formatMealTimestamp } from '../utils/dateTime';
+import { formatMealTimestamp, resolveValidTimezone } from '../utils/dateTime';
 
 export interface MealItem {
   id: string;
@@ -130,8 +130,9 @@ async function resolveUserIdFromSessionToken(token: string): Promise<string | nu
  */
 export async function getDashboardDataFromDb(
   userId: string,
-  userTimezone: string = 'Asia/Jerusalem'
+  userTimezone: string = 'UTC'
 ): Promise<DashboardUserPayload | null> {
+  const resolvedTz = resolveValidTimezone(userTimezone, 'UTC');
   try {
     const userRes = await query<any>('SELECT * FROM users WHERE id = $1 LIMIT 1', [userId]);
     if (userRes.rows.length === 0) return null;
@@ -143,10 +144,10 @@ export async function getDashboardDataFromDb(
     );
     const profile = profileRes.rows[0] || null;
 
-    const dailyGoal = profile?.target_calories || 2050;
-    const targetProtein = profile?.target_protein_g || 160;
-    const targetCarbs = profile?.target_carbs_g || 210;
-    const targetFat = profile?.target_fat_g || 65;
+    const dailyGoal = Number(profile?.target_calories) || 0;
+    const targetProtein = Number(profile?.target_protein_g) || 0;
+    const targetCarbs = Number(profile?.target_carbs_g) || 0;
+    const targetFat = Number(profile?.target_fat_g) || 0;
     const goalPace = profile?.goal_pace || '1.0 lb / week';
 
     const mealsRes = await query<any>(
@@ -200,11 +201,11 @@ export async function getDashboardDataFromDb(
       consumedFat += m.fat;
     }
 
-    const remainingCalories = Math.max(0, dailyGoal - consumedCalories);
-    const remainingProtein = Math.max(0, targetProtein - consumedProtein);
-    const remainingCarbs = Math.max(0, targetCarbs - consumedCarbs);
-    const remainingFat = Math.max(0, targetFat - consumedFat);
-    const percentage = Math.min(100, Math.round((consumedCalories / dailyGoal) * 100));
+    const remainingCalories = dailyGoal > 0 ? Math.max(0, dailyGoal - consumedCalories) : 0;
+    const remainingProtein = targetProtein > 0 ? Math.max(0, targetProtein - consumedProtein) : 0;
+    const remainingCarbs = targetCarbs > 0 ? Math.max(0, targetCarbs - consumedCarbs) : 0;
+    const remainingFat = targetFat > 0 ? Math.max(0, targetFat - consumedFat) : 0;
+    const percentage = dailyGoal > 0 ? Math.min(100, Math.round((consumedCalories / dailyGoal) * 100)) : 0;
 
     const firstName = user.name.split(' ')[0] || user.name;
     const joinedDate = new Date(user.created_at).toLocaleDateString('en-US', {

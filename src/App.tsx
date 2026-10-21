@@ -215,6 +215,11 @@ export function App() {
   };
 
   const handleOpenLogin = () => {
+    const token = getStoredToken();
+    if (token) {
+      handleOpenDashboard(token);
+      return;
+    }
     setCurrentView('login');
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
