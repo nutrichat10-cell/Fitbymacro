@@ -48,6 +48,7 @@ interface DashboardUserPayload {
     phoneNumber: string;
     goalPace: string;
     joinedDate: string;
+    goal?: string | null;
   };
   nutritionTargets: {
     calories: number;
@@ -917,6 +918,7 @@ async function getDashboardDataFromDb(
         phoneNumber: user.phone_number,
         goalPace,
         joinedDate,
+        goal: profile?.goal || null,
       },
       nutritionTargets: {
         calories: dailyGoal,
@@ -2160,6 +2162,7 @@ async function startServer() {
             phoneNumber: cleanPhone,
             goalPace: profile?.weightLossPace ? `${profile.weightLossPace} pace` : '1.0 lb / week',
             joinedDate: 'Today',
+            goal: (profile?.goal as any) || 'lose_weight',
           },
           nutritionTargets: {
             calories: targetCalories,

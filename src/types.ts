@@ -125,6 +125,7 @@ export interface UserDashboardData {
     phoneNumber: string;
     goalPace: string;
     joinedDate: string;
+    goal?: string | null;
   };
   summary: {
     dailyGoal: number;

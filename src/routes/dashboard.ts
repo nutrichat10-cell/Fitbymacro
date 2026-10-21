@@ -44,6 +44,7 @@ export interface DashboardUserPayload {
     phoneNumber: string;
     goalPace: string;
     joinedDate: string;
+    goal?: string | null;
   };
   nutritionTargets: {
     calories: number;
@@ -258,6 +259,7 @@ export async function getDashboardDataFromDb(
         phoneNumber: user.phone_number,
         goalPace,
         joinedDate,
+        goal: profile?.goal || null,
       },
       nutritionTargets: {
         calories: dailyGoal,

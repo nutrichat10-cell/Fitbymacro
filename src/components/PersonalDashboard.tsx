@@ -87,9 +87,7 @@ export interface UserDashboardData {
     phoneNumber?: string;
     goalPace?: string;
     joinedDate?: string;
-    goal?: string;
-    plan?: string;
-    nutritionPlan?: string;
+    goal?: string | null;
   };
   nutritionTargets: {
     calories: number;
@@ -839,15 +837,10 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
     user?.name?.trim() ||
     'Member';
 
-  // Nutrition plan handling: read authenticated server-backed user plan/goal
+  // Nutrition plan handling: read authenticated server-backed user goal
   // Supports confirmed plan types: 'weight_loss' | 'lose_weight', 'muscle_gain' | 'build_muscle', 'maintenance' | 'maintain'
   // If absent or unavailable, subtle fallback "Plan not set" is shown rather than guessing or inferring.
-  const rawPlan =
-    user?.plan ||
-    user?.goal ||
-    (user as any)?.nutritionPlan ||
-    (dashboardData as any)?.plan ||
-    (dashboardData as any)?.goal;
+  const rawPlan = user?.goal;
 
   const formatNutritionPlan = (val?: string | null): string | null => {
     if (!val || typeof val !== 'string') return null;
