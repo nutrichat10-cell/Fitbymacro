@@ -137,33 +137,48 @@ export const PRICING_PLANS: PricingPlan[] = [
 export const FAQ_ITEMS: FaqItem[] = [
   {
     id: 'faq-1',
-    question: 'How does Fitbymacro work on WhatsApp?',
-    answer: 'You message Fitbymacro exactly like texting a friend on WhatsApp. There is no separate app to download from the App Store, no account passwords to remember, and no slow loading screens. Just snap a photo, send a voice note, or type what you ate. Fitbymacro estimates your calories and macros and logs it instantly.',
+    question: 'How does Fitbymacro work on WhatsApp & Telegram?',
+    answer: 'Fitbymacro is an effortless nutrition assistant built directly into WhatsApp and Telegram—the messaging apps you already use every day. There is no separate app to install, no passwords to remember, and no cumbersome database search forms. Simply snap a photo of your plate, record a quick voice note, or text what you ate. Fitbymacro’s multimodal AI identifies your ingredients, estimates portion weights, detects hidden cooking oils, and calculates exact calories, protein, carbs, and fats in under 5 seconds.',
   },
   {
     id: 'faq-2',
-    question: 'Do I need a credit card for the 5-day trial?',
-    answer: 'No credit card is required upfront. You get 5 full days of free access directly inside WhatsApp. If you love it, you can continue for only $5/month; if not, you can cancel in 1 click at any time.',
+    question: 'Do I need to enter a credit card to start the 5-day free trial?',
+    answer: 'No credit card or payment information is required upfront to start your 5-day free trial. You receive immediate, unrestricted access to all features—including photo macro logging, voice note transcription, daily nutritional summaries, and your online Personal Dashboard. After 5 days, if you love Fitbymacro, you can continue for just $5/month. If not, your trial expires automatically with zero obligations and no surprise charges.',
   },
   {
     id: 'faq-3',
-    question: 'How accurate are the calorie and macro estimates?',
-    answer: 'Fitbymacro uses multimodal AI trained on nutritional databases and real-world meals. It accurately estimates portion sizes, cooking oils, ingredients, and restaurant dishes. You can also easily refine any meal with a quick text (e.g., "Add 1 tablespoon olive oil" or "Actually only ate half").',
+    question: 'How accurate is the AI at recognizing meals, portions, and hidden oils?',
+    answer: 'Fitbymacro uses multimodal vision models trained on extensive nutritional databases, restaurant menus, and real-world home cooking. It accurately identifies ingredients, portion volumes, and automatically accounts for dressings and cooking oils that traditional trackers miss. If your meal had a specific ingredient variance, you can reply with a natural adjustment (e.g., "only ate half" or "used 1 tablespoon olive oil"), and your log updates immediately.',
   },
   {
     id: 'faq-4',
-    question: 'Can I send voice notes or just type?',
-    answer: 'Yes! You can speak naturally in a quick voice note (e.g., "Had two eggs on toast with coffee") or simply type what you ate. Fitbymacro understands conversational text and audio in seconds.',
+    question: 'Can I log meals using voice notes, photos, and regular text?',
+    answer: 'Yes! All three methods are fully supported at all times. You can snap a photo when eating at home or dining out, speak a natural 5-second voice memo while on the go (e.g., "Had two scrambled eggs on sourdough with half an avocado and an Americano"), or type a quick list of ingredients. You can mix and match logging methods throughout your day seamlessly.',
   },
   {
     id: 'faq-5',
-    question: 'How does daily tracking work?',
-    answer: 'Every meal you log automatically updates your daily calorie and macro budget. You can check your remaining balance anytime or receive a convenient daily recap.',
+    question: 'How are my personalized calorie and macronutrient targets calculated?',
+    answer: 'When you get started, our smart BMR & Macro Calculator calculates your baseline metabolic rate using the scientifically validated Mifflin-St Jeor equation. We tailor your daily targets based on your biological sex, age, height, current weight, activity level, and primary goal (weight loss, lean muscle gain, or healthy maintenance). You can also customize or adjust your targets anytime from your Personal Dashboard.',
   },
   {
     id: 'faq-6',
-    question: 'Can I cancel anytime?',
-    answer: 'Yes, anytime with zero hassle. You can cancel your subscription directly from WhatsApp with a single text or from your web portal.',
+    question: 'How does the online Personal Dashboard work alongside messaging?',
+    answer: 'While your day-to-day logging happens friction-free inside WhatsApp or Telegram, you also have private access to your web-based Personal Dashboard. The dashboard provides an interactive overview of your daily calorie progress, macro percentages, meal history with photos, and consistency streaks—updating in real time with every message you log.',
+  },
+  {
+    id: 'faq-7',
+    question: 'Does Fitbymacro recognize restaurant meals and takeout dishes?',
+    answer: 'Yes! Whether you are dining at popular chains (such as Chipotle, Sweetgreen, or local favorites), ordering takeout, eating home-cooked meals, or grabbing packaged snacks, Fitbymacro recognizes menu items and standard recipes. Just snap a photo or text the dish name to receive an immediate nutritional breakdown.',
+  },
+  {
+    id: 'faq-8',
+    question: 'What is the price after the trial, and can I cancel anytime?',
+    answer: 'After your 5-day free trial, full access is just $5 per month (less than the price of a single coffee). There are no contracts, lock-in periods, or hidden cancellation fees. You can cancel your subscription at any time with a single click from your Personal Dashboard or by emailing our team at nutrichat10@gmail.com.',
+  },
+  {
+    id: 'faq-9',
+    question: 'Is my personal health and nutrition data kept private and secure?',
+    answer: 'Your privacy is our top priority. All conversations, photos, and nutritional records are protected with bank-grade 256-bit encryption. We never sell your personal information or share your private health and diet data with third parties or advertisers.',
   },
 ];
 

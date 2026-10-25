@@ -6,12 +6,14 @@ export type LegalTab = 'privacy' | 'terms' | 'security' | 'disclaimer';
 interface LegalModalProps {
   isOpen: boolean;
   initialTab?: LegalTab;
+  onTabChange?: (tab: LegalTab) => void;
   onClose: () => void;
 }
 
 export const LegalModal: React.FC<LegalModalProps> = ({
   isOpen,
   initialTab = 'privacy',
+  onTabChange,
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<LegalTab>(initialTab);
@@ -56,6 +58,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
 
   const handleTabChange = (newTab: LegalTab) => {
     setActiveTab(newTab);
+    onTabChange?.(newTab);
     contentRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 

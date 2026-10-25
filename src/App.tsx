@@ -70,8 +70,13 @@ export function App() {
 
     // Only when NOT explicitly accessing personal dashboard via ?view=login or ?view=dashboard
     if (!hasLegacyTokenInUrl && view !== 'login' && view !== 'dashboard') {
+      const legalPaths = ['/privacy-policy', '/privacy', '/terms-of-service', '/terms', '/security', '/dietary-disclaimer', '/disclaimer'];
+      const isLegalPath = legalPaths.includes(window.location.pathname.toLowerCase());
+      const isLegalHash = ['#privacy-policy', '#privacy', '#terms', '#terms-of-service', '#security', '#dietary-disclaimer', '#disclaimer'].includes(window.location.hash.toLowerCase());
+      const isLegalSearch = window.location.search.toLowerCase().includes('view=privacy') || window.location.search.toLowerCase().includes('view=terms');
+
       // Clean up any lingering query params (?view=landing) or hash anchors (#macro-calculator)
-      if (window.location.search || window.location.hash) {
+      if (!isLegalPath && !isLegalHash && !isLegalSearch && (window.location.search || window.location.hash)) {
         window.history.replaceState(null, '', window.location.pathname);
       }
 

@@ -137,6 +137,22 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes slideDownSmooth {
+  from { opacity: 0; transform: translateY(-12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fontGlideDown {
+  0% {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .animate-float-subtle {
   animation: floatSubtle 3s ease-in-out infinite;
 }
@@ -147,6 +163,14 @@
 
 .animate-slide-up-smooth {
   animation: slideUpSmooth 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-slide-down-smooth {
+  animation: slideDownSmooth 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-font-glide-down {
+  animation: fontGlideDown 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 /* Subtle glow / background effects matching rgba(168,201,176,0.10) */

@@ -925,6 +925,22 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
     new Date(trialEndsAtStr).getTime() > Date.now()
   );
 
+  let trialDaysRemaining: number | null = null;
+  let trialDayNumber: number | null = null;
+  if (trialEndsAtStr) {
+    const trialEndMs = new Date(trialEndsAtStr).getTime();
+    if (Number.isFinite(trialEndMs)) {
+      const remainingMs = trialEndMs - Date.now();
+      if (remainingMs > 0) {
+        trialDaysRemaining = Math.ceil(remainingMs / (24 * 60 * 60 * 1000));
+        trialDayNumber = Math.min(5, Math.max(1, 6 - trialDaysRemaining));
+      } else {
+        trialDaysRemaining = 0;
+        trialDayNumber = 5;
+      }
+    }
+  }
+
   // Authoritative server-side entitlement from /api/auth/me is the source of truth
   const isAccessAllowed = typeof entitlement?.allowed === 'boolean'
     ? entitlement.allowed
@@ -1051,6 +1067,23 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                   </>
                 ) : (
                   <span className="text-[#1B3E09]/60 font-medium">Plan not set</span>
+                )}
+              </div>
+
+              {/* Actual Subscription / Trial Status Badge */}
+              <div className="flex items-center gap-2 bg-[#F9FBF9] border border-[#1B3E09]/10 px-3.5 py-2 rounded-2xl text-xs font-bold text-[#1B3E09]">
+                <Clock className="w-3.5 h-3.5 text-[#1B3E09]/60 shrink-0" />
+                {isSubscribed ? (
+                  <span className="text-emerald-700 font-bold">Subscribed • Active</span>
+                ) : isTrialActive ? (
+                  <span>
+                    <span className="text-[#1B3E09]/60 font-semibold">Trial:</span>{' '}
+                    <span className="text-[#1B3E09]">
+                      Day {trialDayNumber ?? 1} of 5 ({trialDaysRemaining ?? 5}d left)
+                    </span>
+                  </span>
+                ) : (
+                  <span className="text-amber-800 font-bold">Trial Expired</span>
                 )}
               </div>
 

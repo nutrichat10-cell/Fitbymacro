@@ -474,6 +474,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           targetCarbsGrams,
           targetFat: targetFatsGrams,
           targetFatsGrams,
+          progressRateKgPerWeek,
           weightLossPace: `${progressRateKgPerWeek} kg/week`,
           goalPace: `${progressRateKgPerWeek} kg/week`,
         },

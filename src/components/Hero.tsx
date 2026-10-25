@@ -282,16 +282,16 @@ export const Hero: React.FC<HeroProps> = ({ onOpenFunnel }) => {
             </ScrollReveal>
 
             {/* Primary CTA Button */}
-            <ScrollReveal delay={240} distance={18} className="w-full">
-              <div className="w-full pt-1">
+            <ScrollReveal delay={240} distance={18} className="w-full flex justify-center">
+              <div className="pt-1 flex justify-center w-full">
                 <button
                   id="mobile-hero-primary-cta"
                   type="button"
                   onClick={() => onOpenFunnel()}
-                  className="w-full py-4 px-6 rounded-2xl text-base font-black text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all shadow-xl shadow-[#1B3E09]/20 flex items-center justify-center gap-2 cursor-pointer border border-[#1B3E09]/10"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-2.5 sm:px-7 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all duration-200 shadow-sm shadow-[#1B3E09]/15 cursor-pointer tracking-wide border border-[#1B3E09]/15"
                 >
                   <span>Calculate My Macros</span>
-                  <ArrowRight className="w-5 h-5" />
+                  <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             </ScrollReveal>
@@ -348,15 +348,15 @@ export const Hero: React.FC<HeroProps> = ({ onOpenFunnel }) => {
                   id="hero-primary-cta"
                   type="button"
                   onClick={() => onOpenFunnel()}
-                  className="px-8 py-4 rounded-2xl text-base font-black text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all shadow-xl shadow-[#1B3E09]/20 flex items-center justify-center gap-2.5 cursor-pointer group border border-[#1B3E09]/10"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 sm:px-6 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all duration-200 shadow-sm hover:shadow-md shadow-[#1B3E09]/15 cursor-pointer tracking-wide group border border-[#1B3E09]/15"
                 >
                   <span>Calculate My Macros</span>
-                  <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                  <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                 </button>
 
                 <a
                   href="#macro-calculator"
-                  className="text-[#1B3E09] hover:text-[#0D1210] font-bold text-sm py-4 px-6 flex items-center justify-center gap-2 transition-colors border border-[#1B3E09]/[0.06] rounded-2xl bg-[#EBF3EC] hover:bg-white shadow-xs"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:px-5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold text-[#1B3E09] hover:text-[#0D1210] bg-[#EBF3EC] hover:bg-white transition-all duration-200 border border-[#1B3E09]/10 shadow-2xs hover:shadow-xs"
                 >
                   <Calculator className="w-4 h-4 text-[#1B3E09]" />
                   <span>Macro Calculator</span>

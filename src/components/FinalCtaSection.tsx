@@ -28,10 +28,10 @@ export const FinalCtaSection: React.FC<FinalCtaSectionProps> = ({ onOpenFunnel }
           <div className="pt-3 flex flex-col sm:flex-row items-center justify-center gap-4">
             <button
               onClick={onOpenFunnel}
-              className="w-full sm:w-auto px-8 py-4 rounded-2xl text-base sm:text-lg font-black text-[#1B3E09] bg-[#EBF3EC] hover:bg-white active:scale-[0.98] transition-all shadow-xl shadow-[#1B3E09]/20 flex items-center justify-center gap-2.5 cursor-pointer group border border-[#1B3E09]/[0.06]"
+              className="inline-flex items-center justify-center gap-2 px-6 py-2.5 sm:px-7 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold text-[#1B3E09] bg-[#EBF3EC] hover:bg-white active:scale-[0.98] transition-all duration-200 shadow-sm hover:shadow-md cursor-pointer group border border-white/20 tracking-wide"
             >
               <span>Start 5-Day Free Trial</span>
-              <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+              <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
             </button>
           </div>
 

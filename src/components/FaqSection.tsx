@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, HelpCircle, MessageCircle, Sparkles, ArrowRight } from 'lucide-react';
+import { ChevronDown, HelpCircle } from 'lucide-react';
 import { FAQ_ITEMS } from '../data/content';
 import { ScrollReveal } from './ScrollReveal';
 
@@ -7,7 +7,7 @@ interface FaqSectionProps {
   onOpenFunnel: () => void;
 }
 
-export const FaqSection: React.FC<FaqSectionProps> = ({ onOpenFunnel }) => {
+export const FaqSection: React.FC<FaqSectionProps> = ({ onOpenFunnel: _onOpenFunnel }) => {
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({
     'faq-1': true, // Open the first FAQ by default
     'faq-2': true, // Open the credit card question by default as well
@@ -23,54 +23,58 @@ export const FaqSection: React.FC<FaqSectionProps> = ({ onOpenFunnel }) => {
   return (
     <section
       id="faq"
-      className="py-10 sm:py-12 bg-[#F9FBF9] border-t border-[#1B3E09]/[0.06] scroll-mt-16"
+      className="py-12 sm:py-16 bg-[#F9FBF9] border-t border-[#1B3E09]/[0.06] scroll-mt-16 overflow-hidden"
     >
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Section Header */}
-        <ScrollReveal delay={0} distance={20}>
-          <div className="text-center space-y-3 mb-6">
+        {/* Section Header with downward gliding font reveal */}
+        <ScrollReveal direction="down" delay={0} distance={28} duration={750}>
+          <div className="text-center space-y-3 mb-8 sm:mb-10">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EBF3EC] text-[#1B3E09] text-xs font-bold uppercase tracking-wider border border-[#1B3E09]/[0.08]">
               <HelpCircle className="w-3.5 h-3.5 text-[#1B3E09]" />
               <span>Got Questions?</span>
             </div>
-            <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-[#1B3E09]">
+            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-[#1B3E09] leading-tight">
               <span>Frequently Asked</span>{' '}
               <span className="text-[#1B3E09] underline decoration-[#1B3E09]/30">Questions</span>
             </h2>
-            <p className="text-base sm:text-lg text-[#1B3E09]/80 font-medium">
-              Everything you need to know about logging with Fitbymacro directly on WhatsApp.
+            <p className="text-base sm:text-lg text-[#1B3E09]/80 font-medium max-w-2xl mx-auto leading-relaxed">
+              Everything you need to know about effortless nutrition tracking with Fitbymacro directly on WhatsApp & Telegram.
             </p>
           </div>
         </ScrollReveal>
 
-        {/* Accordion List */}
-        <div className="space-y-4">
+        {/* Accordion List with cascading downward gliding animations */}
+        <div className="space-y-3.5">
           {FAQ_ITEMS.map((item, index) => {
             const isOpen = !!openIds[item.id];
             return (
               <ScrollReveal
                 key={item.id}
-                delay={Math.min(index * 60, 300)}
-                distance={18}
+                direction="down"
+                delay={Math.min(index * 55, 380)}
+                distance={24}
+                duration={700}
               >
                 <div
                   id={`faq-item-${item.id}`}
                   className={`rounded-2xl border transition-all duration-200 overflow-hidden ${
                     isOpen
-                      ? 'border-[#1B3E09]/[0.08] bg-[#EBF3EC] shadow-sm'
-                      : 'border-[#1B3E09]/[0.06] bg-white hover:bg-[#EBF3EC]/40'
+                      ? 'border-[#1B3E09]/[0.12] bg-[#EBF3EC] shadow-sm'
+                      : 'border-[#1B3E09]/[0.06] bg-white hover:bg-[#EBF3EC]/40 hover:border-[#1B3E09]/15'
                   }`}
                 >
                   <button
                     type="button"
                     onClick={() => toggleFaq(item.id)}
-                    className="w-full px-6 py-5 text-left flex items-center justify-between gap-4 cursor-pointer"
+                    className="w-full px-6 py-5 text-left flex items-center justify-between gap-4 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1B3E09]/20"
+                    aria-expanded={isOpen}
+                    aria-controls={`faq-answer-${item.id}`}
                   >
                     <span className="font-extrabold text-[#1B3E09] text-base sm:text-lg leading-snug">
                       {item.question}
                     </span>
                     <div
-                      className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-transform duration-200 ${
+                      className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-transform duration-250 ease-out ${
                         isOpen
                           ? 'bg-[#1B3E09] text-[#EBF3EC] rotate-180'
                           : 'bg-[#EBF3EC] text-[#1B3E09]'
@@ -81,7 +85,10 @@ export const FaqSection: React.FC<FaqSectionProps> = ({ onOpenFunnel }) => {
                   </button>
 
                   {isOpen && (
-                    <div className="px-6 pb-6 text-sm text-[#1B3E09]/80 leading-relaxed border-t border-[#1B3E09]/[0.06] pt-3 font-normal">
+                    <div
+                      id={`faq-answer-${item.id}`}
+                      className="px-6 pb-6 text-sm sm:text-base text-[#1B3E09]/80 leading-relaxed border-t border-[#1B3E09]/[0.06] pt-3.5 font-normal animate-slide-down-smooth"
+                    >
                       {item.answer}
                     </div>
                   )}
@@ -91,29 +98,16 @@ export const FaqSection: React.FC<FaqSectionProps> = ({ onOpenFunnel }) => {
           })}
         </div>
 
-        {/* Bottom Help Callout */}
-        <ScrollReveal delay={120} distance={20}>
-          <div className="mt-14 bg-[#EBF3EC] rounded-2xl p-7 border border-[#1B3E09]/[0.08] flex flex-col sm:flex-row items-center justify-between gap-6 text-center sm:text-left shadow-sm">
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-[#1B3E09] text-[#EBF3EC] flex items-center justify-center shrink-0 shadow-md">
-                <MessageCircle className="w-6 h-6" />
-              </div>
-              <div>
-                <h4 className="font-extrabold text-[#1B3E09] text-base">
-                  Still have questions? Text our team on WhatsApp
-                </h4>
-                <p className="text-xs sm:text-sm text-[#1B3E09]/75 font-medium">
-                  We're friendly and reply in minutes. Try the questionnaire or message us directly.
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={onOpenFunnel}
-              className="px-5 py-3 rounded-xl font-black text-sm bg-[#1B3E09] hover:bg-[#2A5C14] text-[#EBF3EC] hover:text-white shrink-0 cursor-pointer flex items-center gap-2 shadow-md transition-all active:scale-[0.98]"
+        {/* Minimal Question / Contact Callout with downward glide */}
+        <ScrollReveal direction="down" delay={120} distance={18} duration={650}>
+          <div className="mt-10 pt-6 border-t border-[#1B3E09]/[0.08] text-center text-xs sm:text-sm text-[#1B3E09]/75 font-medium flex flex-wrap items-center justify-center gap-1.5">
+            <span>Still have questions? Reach out to us at</span>
+            <a
+              href="mailto:nutrichat10@gmail.com"
+              className="text-[#1B3E09] font-bold underline underline-offset-2 hover:text-[#2A5C14] transition-colors"
             >
-              <span>Start Free Trial</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
+              nutrichat10@gmail.com
+            </a>
           </div>
         </ScrollReveal>
       </div>

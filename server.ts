@@ -698,14 +698,18 @@ function verifyOtpCode(inputCode: string, storedHash?: string | null): boolean {
   }
 }
 
+// In-memory active session cache to ensure session retention even if DB connection degrades
+const inMemorySessions = new Map<string, { userId: string; expiresAt: Date }>();
+
 /**
  * Persists a user session in PostgreSQL sessions table
  */
 async function saveUserSession(userId: string, token: string, userAgent?: string, ipAddress?: string): Promise<void> {
+  const tokenHash = hashSessionToken(token);
+  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // 30 days
+  inMemorySessions.set(tokenHash, { userId, expiresAt });
   try {
-    const tokenHash = hashSessionToken(token);
     const sessionId = `sess_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // 30 days
     await query(
       `INSERT INTO sessions (id, user_id, token_hash, expires_at, user_agent, ip_address, created_at, last_active_at)
        VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
@@ -756,6 +760,19 @@ async function resolveUserIdFromSessionToken(rawToken: string): Promise<string |
   } catch (err: any) {
     console.error('[resolveUserIdFromSessionToken Error]: Query failed');
   }
+
+  // Memory fallback for session retention if database query fails or during cold start
+  if (inMemorySessions.has(tokenHash)) {
+    const mem = inMemorySessions.get(tokenHash)!;
+    if (!mem.expiresAt || mem.expiresAt > new Date()) {
+      return mem.userId;
+    }
+  }
+
+  if (tokenDatabase[trimmed]?.user?.id) {
+    return tokenDatabase[trimmed].user.id;
+  }
+
   return null;
 }
 
@@ -2364,12 +2381,13 @@ async function startServer() {
       const deepLinkUrl = `https://t.me/fitbymacro_bot?start=auth_${encodeURIComponent(cleanPhoneNumber)}`;
 
       const isProd = process.env.NODE_ENV === 'production';
+      const isAlreadyVerified = Boolean(existingUser && existingUser.is_verified);
       return res.status(200).json({
         success: true,
         deepLinkUrl,
         message: 'One-time verification code generated successfully',
-        isExistingUser: Boolean(existingUser),
-        registeredName: existingUser?.name || undefined,
+        isExistingUser: isAlreadyVerified,
+        registeredName: isAlreadyVerified ? existingUser?.name : undefined,
         ...(isProd ? {} : { devCode: verificationCode }),
       });
     } catch (error) {
@@ -2467,7 +2485,9 @@ async function startServer() {
       const trialEndsAt = new Date();
       trialEndsAt.setDate(now.getDate() + 5);
 
-      const authoritativeName = (existingUser && existingUser.name && existingUser.name !== 'Member')
+      const isAlreadyVerified = Boolean(existingUser && existingUser.is_verified);
+
+      const authoritativeName = (isAlreadyVerified && existingUser.name && existingUser.name !== 'Member')
         ? existingUser.name
         : (profile?.name || existingUser?.name || 'Member').trim();
       const firstName = authoritativeName.split(' ')[0] || authoritativeName;
@@ -2485,6 +2505,7 @@ async function startServer() {
           otp_code_hash: null,
           otp_expires_at: null,
           otp_attempts: 0,
+          ...(isAlreadyVerified ? {} : { created_at: now, trial_ends_at: trialEndsAt, status: 'trial' }),
         },
         create: {
           name: authoritativeName,
@@ -2501,16 +2522,16 @@ async function startServer() {
         },
       });
 
-      // Synchronize in usersStore without resetting trial
+      // Synchronize in usersStore without resetting trial for returning users
       const existingInStore = usersStore.get(targetPhone) || (existingUser ? usersStore.get(existingUser.phone_number) : undefined);
       usersStore.set(user.phone_number, {
         id: user.id,
         name: user.name,
         phone_number: user.phone_number,
-        created_at: existingUser ? existingUser.created_at : now,
-        trial_ends_at: existingUser ? existingUser.trial_ends_at : trialEndsAt,
-        status: existingUser ? existingUser.status : 'trial',
-        subscription_started_at: existingUser ? existingUser.subscription_started_at : null,
+        created_at: isAlreadyVerified ? existingUser.created_at : now,
+        trial_ends_at: isAlreadyVerified ? existingUser.trial_ends_at : trialEndsAt,
+        status: isAlreadyVerified ? existingUser.status : 'trial',
+        subscription_started_at: isAlreadyVerified ? existingUser.subscription_started_at : null,
         verification_code: undefined,
         is_verified: true,
         telegram_chat_id: existingInStore?.telegram_chat_id || undefined,
@@ -2542,11 +2563,16 @@ async function startServer() {
       );
 
       if (hasOnboardingProfile) {
-        const existingProfileRes = await query<{ id: string }>(
-          'SELECT id FROM nutrition_profiles WHERE user_id = $1 LIMIT 1',
-          [user.id]
-        );
-        const alreadyHasProfile = existingProfileRes.rows.length > 0;
+        let alreadyHasProfile = false;
+        try {
+          const existingProfileRes = await query<{ id: string }>(
+            'SELECT id FROM nutrition_profiles WHERE user_id = $1 LIMIT 1',
+            [user.id]
+          );
+          alreadyHasProfile = existingProfileRes.rows.length > 0;
+        } catch (pErr) {
+          console.warn('[handleVerifyCode Profile Check Warn]:', pErr);
+        }
 
         if (!alreadyHasProfile) {
           const targetCalories = Number(profile?.targetDailyCalories || profile?.dailyGoal) || 2100;
@@ -2578,17 +2604,66 @@ async function startServer() {
         userDashboard = await getDashboardDataFromDb(user.id, userTz);
       }
 
+      if (!userDashboard) {
+        const targetCalories = Number(profile?.targetDailyCalories || profile?.dailyGoal) || 2100;
+        const targetProtein = Number(profile?.targetProteinGrams || profile?.targetProtein) || 155;
+        const targetCarbs = Number(profile?.targetCarbsGrams || profile?.targetCarbs) || Math.round((targetCalories * 0.45) / 4);
+        const targetFat = Number(profile?.targetFatsGrams || profile?.targetFat) || Math.round((targetCalories * 0.25) / 9);
+
+        userDashboard = {
+          user: {
+            id: user.id,
+            firstName,
+            name: authoritativeName,
+            phoneNumber: cleanPhone,
+            goalPace: profile?.goalPace || '1.0 lb / week',
+            joinedDate: 'Today',
+            goal: profile?.goal || 'lose_weight',
+            connectedPlatform: 'whatsapp',
+            status: user.status,
+            trialEndsAt: user.trial_ends_at ? (typeof user.trial_ends_at === 'string' ? user.trial_ends_at : user.trial_ends_at.toISOString()) : trialEndsAt.toISOString(),
+          },
+          nutritionTargets: {
+            calories: targetCalories,
+            protein: targetProtein,
+            carbs: targetCarbs,
+            fat: targetFat,
+          },
+          summary: {
+            dailyGoal: targetCalories,
+            consumed: 0,
+            remaining: targetCalories,
+            burned: 0,
+          },
+          macros: {
+            protein: { consumed: 0, target: targetProtein, unit: 'g' },
+            carbs: { consumed: 0, target: targetCarbs, unit: 'g' },
+            fat: { consumed: 0, target: targetFat, unit: 'g' },
+          },
+          today: {
+            date: `Today, ${now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`,
+            consumed: { calories: 0, protein: 0, carbs: 0, fat: 0 },
+            remaining: { calories: targetCalories, protein: targetProtein, carbs: targetCarbs, fat: targetFat },
+            percentage: 0,
+            meals: [],
+          },
+          meals: [],
+          history: [],
+          lastSyncedAt: 'Just now',
+        };
+      }
+
       if (userDashboard) {
         tokenDatabase[tokenSlug] = userDashboard;
       }
 
-      const userPayload = userDashboard || tokenDatabase[tokenSlug] || (await getDashboardDataFromDb(user.id, userTz));
+      const userPayload = userDashboard;
 
       return res.status(200).json({
         success: true,
         message: 'Account verified successfully',
         token: tokenSlug,
-        isExistingUser: Boolean(existingUser),
+        isExistingUser: isAlreadyVerified,
         user: {
           id: user.id,
           firstName: userPayload?.user.firstName || firstName,
@@ -2812,6 +2887,11 @@ async function startServer() {
           success: true,
           data: dbDashboard,
         });
+      } else if (tokenDatabase[rawToken]) {
+        return res.json({
+          success: true,
+          data: tokenDatabase[rawToken],
+        });
       }
     }
 
@@ -2914,6 +2994,20 @@ async function startServer() {
         }
       }
 
+      if (!user && tokenDatabase[rawToken]?.user) {
+        const u = tokenDatabase[rawToken].user;
+        user = {
+          id: u.id,
+          name: u.name,
+          phone_number: u.phoneNumber,
+          status: (u.status as any) || 'trial',
+          trial_ends_at: u.trialEndsAt ? new Date(u.trialEndsAt) : null,
+          subscription_started_at: null,
+          created_at: new Date(),
+          is_verified: true,
+        };
+      }
+
       if (!user) {
         return res.status(401).json({
           success: false,
@@ -2971,6 +3065,7 @@ async function startServer() {
       if (rawToken) {
         delete tokenDatabase[rawToken];
         const tokenHash = hashSessionToken(rawToken);
+        inMemorySessions.delete(tokenHash);
         await query('UPDATE sessions SET revoked_at = NOW() WHERE token_hash = $1', [tokenHash]).catch(() => {});
       }
 

@@ -85,10 +85,10 @@ export const WhatsAppFeatureSection: React.FC<WhatsAppFeatureSectionProps> = ({ 
           <button
             id="how-it-works-start-free-trial-btn"
             onClick={onOpenFunnel}
-            className="w-full sm:w-auto px-9 py-4 rounded-2xl text-base font-black text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all shadow-xl shadow-[#1B3E09]/15 flex items-center justify-center gap-2.5 cursor-pointer uppercase tracking-wider group border border-[#1B3E09]/10"
+            className="inline-flex items-center justify-center gap-2 px-6 py-2.5 sm:px-7 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all duration-200 shadow-sm hover:shadow-md shadow-[#1B3E09]/10 cursor-pointer tracking-wider uppercase group border border-[#1B3E09]/15"
           >
-            <span>START YOUR FREE TRIAL</span>
-            <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+            <span>Start Your Free Trial</span>
+            <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
           </button>
 
           {/* Reassurance text */}

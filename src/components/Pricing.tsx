@@ -239,14 +239,16 @@ export const Pricing: React.FC<PricingProps> = ({ onOpenFunnel }) => {
 
             {/* Call to Action Button - Gentle hover elevation & active press feedback */}
             <div className="relative z-10">
-              <button
-                type="button"
-                onClick={onOpenFunnel}
-                className="w-full py-4 px-6 rounded-2xl font-black text-base text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white shadow-xl shadow-[#1B3E09]/20 hover:shadow-2xl hover:shadow-[#1B3E09]/30 hover:-translate-y-0.5 active:scale-[0.97] active:translate-y-0 transition-all duration-200 ease-out flex items-center justify-center gap-2.5 cursor-pointer group border border-[#1B3E09]/10 select-none"
-              >
-                <span>Start Your 5-Day Free Trial</span>
-                <ArrowRight className="w-5 h-5 group-hover:translate-x-1.5 transition-transform duration-200 ease-out" />
-              </button>
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={onOpenFunnel}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 sm:px-8 sm:py-3 rounded-xl font-extrabold text-xs sm:text-sm text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white shadow-sm hover:shadow-md shadow-[#1B3E09]/15 hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 ease-out cursor-pointer group border border-[#1B3E09]/15 select-none tracking-wide"
+                >
+                  <span>Start Your 5-Day Free Trial</span>
+                  <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform duration-200 ease-out" />
+                </button>
+              </div>
               <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-[#1B3E09]/65 font-semibold mt-3">
                 <span className="transition-colors hover:text-[#1B3E09]">✓ 2-Minute Questionnaire</span>
                 <span>•</span>

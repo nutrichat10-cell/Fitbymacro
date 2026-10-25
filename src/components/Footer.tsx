@@ -8,35 +8,93 @@ interface FooterProps {
   onOpenFunnel: () => void;
 }
 
+const legalTabToPath: Record<LegalTab, string> = {
+  privacy: '/privacy-policy',
+  terms: '/terms-of-service',
+  security: '/security',
+  disclaimer: '/dietary-disclaimer',
+};
+
 export const Footer: React.FC<FooterProps> = ({ onOpenFunnel }) => {
   const [isLegalOpen, setIsLegalOpen] = useState<boolean>(false);
   const [activeLegalTab, setActiveLegalTab] = useState<LegalTab>('privacy');
 
-  const openLegal = (tab: LegalTab) => {
+  const openLegal = (tab: LegalTab, updateUrl = true) => {
     setActiveLegalTab(tab);
     setIsLegalOpen(true);
+    if (updateUrl && typeof window !== 'undefined') {
+      const targetPath = legalTabToPath[tab] || '/privacy-policy';
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({ legalTab: tab }, '', targetPath);
+      }
+    }
+  };
+
+  const closeLegal = () => {
+    setIsLegalOpen(false);
+    if (typeof window !== 'undefined') {
+      const legalPaths = ['/privacy-policy', '/privacy', '/terms-of-service', '/terms', '/security', '/dietary-disclaimer', '/disclaimer'];
+      const legalHashes = ['#privacy-policy', '#privacy', '#terms', '#terms-of-service', '#security', '#dietary-disclaimer', '#disclaimer'];
+      const currentPath = window.location.pathname.toLowerCase();
+      const currentHash = window.location.hash.toLowerCase();
+
+      if (legalPaths.includes(currentPath) || legalHashes.includes(currentHash)) {
+        window.history.pushState(null, '', '/');
+      }
+    }
   };
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const checkHash = () => {
-        const hash = window.location.hash.toLowerCase();
-        const search = window.location.search.toLowerCase();
+    if (typeof window === 'undefined') return;
 
-        if (hash === '#privacy-policy' || hash === '#privacy' || search.includes('view=privacy')) {
-          openLegal('privacy');
-        } else if (hash === '#terms' || hash === '#terms-of-service' || search.includes('view=terms')) {
-          openLegal('terms');
-        } else if (hash === '#security' || search.includes('view=security')) {
-          openLegal('security');
-        } else if (hash === '#dietary-disclaimer' || hash === '#disclaimer' || search.includes('view=disclaimer')) {
-          openLegal('disclaimer');
-        }
-      };
-      checkHash();
-      window.addEventListener('hashchange', checkHash);
-      return () => window.removeEventListener('hashchange', checkHash);
-    }
+    const checkUrl = () => {
+      const path = window.location.pathname.toLowerCase();
+      const hash = window.location.hash.toLowerCase();
+      const search = window.location.search.toLowerCase();
+
+      if (
+        path === '/privacy-policy' ||
+        path === '/privacy' ||
+        hash === '#privacy-policy' ||
+        hash === '#privacy' ||
+        search.includes('view=privacy')
+      ) {
+        openLegal('privacy', false);
+      } else if (
+        path === '/terms-of-service' ||
+        path === '/terms' ||
+        hash === '#terms' ||
+        hash === '#terms-of-service' ||
+        search.includes('view=terms')
+      ) {
+        openLegal('terms', false);
+      } else if (
+        path === '/security' ||
+        hash === '#security' ||
+        search.includes('view=security')
+      ) {
+        openLegal('security', false);
+      } else if (
+        path === '/dietary-disclaimer' ||
+        path === '/disclaimer' ||
+        hash === '#dietary-disclaimer' ||
+        hash === '#disclaimer' ||
+        search.includes('view=disclaimer')
+      ) {
+        openLegal('disclaimer', false);
+      } else {
+        setIsLegalOpen(false);
+      }
+    };
+
+    checkUrl();
+    window.addEventListener('hashchange', checkUrl);
+    window.addEventListener('popstate', checkUrl);
+
+    return () => {
+      window.removeEventListener('hashchange', checkUrl);
+      window.removeEventListener('popstate', checkUrl);
+    };
   }, []);
 
   return (
@@ -130,7 +188,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFunnel }) => {
         {/* Bottom Legal & Trademark Disclaimers */}
         <div className="pt-8 flex flex-col md:flex-row items-center justify-between gap-4 text-[11px] text-[#1B3E09]/60 font-semibold text-center md:text-left">
           <p>© {new Date().getFullYear()} Fitbymacro Inc. All rights reserved.</p>
-          <div className="flex flex-wrap justify-center gap-4">
+          <div className="flex flex-wrap justify-center items-center gap-4">
             <button
               type="button"
               onClick={() => openLegal('privacy')}
@@ -162,6 +220,14 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFunnel }) => {
             >
               Dietary Disclaimer
             </button>
+            <span>•</span>
+            <a
+              href="mailto:nutrichat10@gmail.com"
+              className="hover:text-[#1B3E09] cursor-pointer transition-colors focus:outline-none underline-offset-2 hover:underline"
+              title="Still have questions? Email us"
+            >
+              nutrichat10@gmail.com
+            </a>
           </div>
         </div>
 
@@ -174,13 +240,14 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFunnel }) => {
       <LegalModal
         isOpen={isLegalOpen}
         initialTab={activeLegalTab}
-        onClose={() => {
-          setIsLegalOpen(false);
-          const legalHashes = ['#privacy-policy', '#privacy', '#terms', '#terms-of-service', '#security', '#dietary-disclaimer', '#disclaimer'];
-          if (legalHashes.includes(window.location.hash)) {
-            history.replaceState(null, '', window.location.pathname + window.location.search);
+        onTabChange={(tab) => {
+          setActiveLegalTab(tab);
+          const targetPath = legalTabToPath[tab];
+          if (targetPath && typeof window !== 'undefined' && window.location.pathname !== targetPath) {
+            window.history.replaceState({ legalTab: tab }, '', targetPath);
           }
         }}
+        onClose={closeLegal}
       />
     </footer>
   );
