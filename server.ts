@@ -2876,6 +2876,11 @@ async function startServer() {
             trialEndsAt: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString(),
             timezone: 'America/New_York',
           },
+          entitlement: {
+            allowed: true,
+            reason: 'trial_active',
+            status: 'trial',
+          },
         });
       }
 
@@ -2917,6 +2922,11 @@ async function startServer() {
         });
       }
 
+      const isSubscribed = user.status === 'active';
+      const trialEndsAtMs = user.trial_ends_at ? new Date(user.trial_ends_at).getTime() : 0;
+      const isTrialActive = user.status === 'trial' && trialEndsAtMs > Date.now();
+      const allowed = isSubscribed || isTrialActive;
+
       return res.status(200).json({
         success: true,
         authenticated: true,
@@ -2927,6 +2937,11 @@ async function startServer() {
           status: user.status,
           trialEndsAt: user.trial_ends_at ? (typeof user.trial_ends_at === 'string' ? user.trial_ends_at : user.trial_ends_at.toISOString()) : null,
           timezone: user.timezone || null,
+        },
+        entitlement: {
+          allowed,
+          reason: isSubscribed ? 'subscription_active' : (isTrialActive ? 'trial_active' : 'trial_expired'),
+          status: user.status,
         },
       });
     } catch (err: any) {

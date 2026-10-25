@@ -63,6 +63,14 @@ export interface VerifyOtpResponse {
   message?: string;
 }
 
+export interface UserEntitlement {
+  allowed: boolean;
+  reason?: string;
+  status?: string;
+  plan?: string;
+  [key: string]: any;
+}
+
 export interface AuthMeResponse {
   success: boolean;
   authenticated?: boolean;
@@ -74,7 +82,9 @@ export interface AuthMeResponse {
     status?: string;
     trialEndsAt?: string | null;
     timezone?: string | null;
+    [key: string]: any;
   };
+  entitlement?: UserEntitlement;
   error?: string;
   detail?: string;
 }
@@ -340,6 +350,7 @@ export async function getAuthMe(token: string): Promise<AuthMeResponse> {
       success: true,
       authenticated: data.authenticated !== false,
       user: data.user,
+      entitlement: data.entitlement,
     };
   } catch (err: any) {
     return {

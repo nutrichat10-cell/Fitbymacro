@@ -73,6 +73,46 @@ async function fetchUserAccountStatus(
 
     const userStatus = authMe.user?.status;
 
+    // Authoritative server-side entitlement from /api/auth/me is the source of truth
+    if (typeof authMe.entitlement?.allowed === 'boolean') {
+      if (authMe.entitlement.allowed) {
+        const isSubscribed = userStatus === 'active' || authMe.entitlement.status === 'active';
+        const rawTrialEndsAt = authMe.user?.trialEndsAt;
+        const trialEndsAt = rawTrialEndsAt ? new Date(rawTrialEndsAt) : null;
+        let trialDaysRemaining: number | null = null;
+        let trialDayNumber: number | null = null;
+
+        if (!isSubscribed && trialEndsAt && Number.isFinite(trialEndsAt.getTime())) {
+          const remainingMs = trialEndsAt.getTime() - Date.now();
+          if (remainingMs > 0) {
+            trialDaysRemaining = Math.ceil(remainingMs / (24 * 60 * 60 * 1000));
+            trialDayNumber = Math.min(5, Math.max(1, 6 - trialDaysRemaining));
+          } else {
+            trialDaysRemaining = 1;
+            trialDayNumber = 5;
+          }
+        }
+
+        return {
+          accessState: isSubscribed ? 'subscribed' : 'active_trial',
+          trialDaysRemaining,
+          trialDayNumber,
+          trialEndsAt,
+          status: userStatus || (isSubscribed ? 'active' : 'trial'),
+        };
+      } else {
+        const rawTrialEndsAt = authMe.user?.trialEndsAt;
+        const trialEndsAt = rawTrialEndsAt ? new Date(rawTrialEndsAt) : null;
+        return {
+          accessState: 'expired_locked',
+          trialDaysRemaining: 0,
+          trialDayNumber: 5,
+          trialEndsAt,
+          status: userStatus || 'expired',
+        };
+      }
+    }
+
     // Active subscription verified by server response.
     if (userStatus === 'active') {
       return {

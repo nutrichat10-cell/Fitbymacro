@@ -36,6 +36,7 @@ import {
   verifyOtp,
   getAuthMe,
   logout,
+  UserEntitlement,
 } from '../services/authApi';
 import {
   COUNTRIES,
@@ -258,6 +259,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
 
   // Subscription checkout modal state
   const [checkoutModalOpen, setCheckoutModalOpen] = useState<boolean>(false);
+  const [entitlement, setEntitlement] = useState<UserEntitlement | null>(null);
 
   // -----------------------------------------------------------------------
   // 1. FETCH AUTHENTICATED USER DATA FROM BACKEND WITH BEARER TOKEN
@@ -274,13 +276,34 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
     try {
       const browserTz = getUserBrowserTimezone();
       const url = buildApiUrl(`/api/dashboard?tz=${encodeURIComponent(browserTz)}`);
-      const response = await fetch(url, {
-        headers: {
-          'Authorization': `Bearer ${tokenToUse}`,
-          'Content-Type': 'application/json',
-          'X-Timezone': browserTz,
-        },
-      });
+      const [response, authMeRes] = await Promise.all([
+        fetch(url, {
+          headers: {
+            'Authorization': `Bearer ${tokenToUse}`,
+            'Content-Type': 'application/json',
+            'X-Timezone': browserTz,
+          },
+        }),
+        getAuthMe(tokenToUse).catch(() => null),
+      ]);
+
+      if (authMeRes?.success) {
+        if (authMeRes.entitlement) {
+          setEntitlement(authMeRes.entitlement);
+        } else if (authMeRes.user) {
+          const meSubscribed = authMeRes.user.status === 'active';
+          const meTrialActive = Boolean(
+            authMeRes.user.status === 'trial' &&
+            authMeRes.user.trialEndsAt &&
+            new Date(authMeRes.user.trialEndsAt).getTime() > Date.now()
+          );
+          setEntitlement({
+            allowed: meSubscribed || meTrialActive,
+            reason: meSubscribed ? 'subscription_active' : (meTrialActive ? 'trial_active' : 'trial_expired'),
+            status: authMeRes.user.status,
+          });
+        }
+      }
 
       if (response.status === 401 || response.status === 403) {
         clearStoredToken();
@@ -294,6 +317,10 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
 
       if (!response.ok || !result.success) {
         throw new Error(result.error || 'Failed to retrieve your dashboard data');
+      }
+
+      if (result.data?.entitlement) {
+        setEntitlement(result.data.entitlement);
       }
 
       setDashboardData(result.data);
@@ -332,6 +359,21 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
         if (!isMounted) return;
 
         if (me.success && me.authenticated !== false) {
+          if (me.entitlement) {
+            setEntitlement(me.entitlement);
+          } else if (me.user) {
+            const meSubscribed = me.user.status === 'active';
+            const meTrialActive = Boolean(
+              me.user.status === 'trial' &&
+              me.user.trialEndsAt &&
+              new Date(me.user.trialEndsAt).getTime() > Date.now()
+            );
+            setEntitlement({
+              allowed: meSubscribed || meTrialActive,
+              reason: meSubscribed ? 'subscription_active' : (meTrialActive ? 'trial_active' : 'trial_expired'),
+              status: me.user.status,
+            });
+          }
           setActiveToken(token);
           setStoredToken(token);
           setAuthState('authenticated');
@@ -882,10 +924,14 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
     trialEndsAtStr &&
     new Date(trialEndsAtStr).getTime() > Date.now()
   );
+
+  // Authoritative server-side entitlement from /api/auth/me is the source of truth
+  const isAccessAllowed = typeof entitlement?.allowed === 'boolean'
+    ? entitlement.allowed
+    : (isSubscribed || isTrialActive);
+
   const isTrialExpiredAndUnsubscribed = Boolean(
-    dashboardData &&
-    !isSubscribed &&
-    (!isTrialActive || userStatus === 'expired' || userStatus === 'pending_payment' || userStatus === 'canceled')
+    dashboardData && !isAccessAllowed
   );
 
   // Explicit nutrition target handling:
