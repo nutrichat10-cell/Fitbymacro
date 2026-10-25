@@ -388,12 +388,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout, onBackToLanding,
         {/* 1. CLEAN COMPACT HEADER                                   */}
         {/* ========================================================= */}
         <header className="sticky top-2 sm:top-3 z-30 bg-white border border-[#1B3E09]/[0.08] rounded-2xl px-3 sm:px-4 py-1.5 sm:py-2 shadow-xs flex items-center justify-between gap-3 transition-all">
-          {/* Left: FITBYMACRO Brand Logo */}
-          <div className="flex items-center gap-2.5">
-            <BrandLogo size="xs" showGlow={false} />
-            <span className="font-black text-xs sm:text-sm tracking-wider uppercase text-[#1B3E09]">
-              FITBYMACRO
-            </span>
+          {/* Left: Fit by Macro Brand Logo */}
+          <div className="flex items-center">
+            <BrandLogo size="xs" />
           </div>
 
           {/* Right: WhatsApp secondary action + icon-only exit & logout with min 44x44px touch targets */}
@@ -839,8 +836,16 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout, onBackToLanding,
                   <span className="font-black text-xs font-mono text-[#1B3E09] bg-[#EBF3EC] px-2 py-1 rounded-lg border border-[#1B3E09]/[0.08]">
                     {meal.calories} kcal
                   </span>
-                  <span className="hidden sm:inline-block text-[11px] font-semibold text-[#1B3E09]/80 bg-white px-2 py-0.5 rounded border border-[#1B3E09]/[0.08]">
-                    {meal.protein}g P · {meal.carbs}g C · {meal.fats}g F
+                  <span className="hidden sm:inline-flex items-center gap-1 font-mono text-[11px] font-bold">
+                    <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80">
+                      Protein {meal.protein}g
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80">
+                      Carbs {meal.carbs}g
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200/80">
+                      Fats {meal.fats}g
+                    </span>
                   </span>
                 </div>
               </div>

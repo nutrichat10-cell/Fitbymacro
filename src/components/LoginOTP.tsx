@@ -132,9 +132,8 @@ export const LoginOTP: React.FC<LoginOTPProps> = ({ onLoginSuccess, onGoBack, in
             <span />
           )}
 
-          <div className="flex items-center gap-2">
-            <BrandLogo size="xs" showGlow={false} />
-            <span className="text-xs font-black tracking-tight text-[#1B3E09]">Fitbymacro</span>
+          <div className="flex items-center">
+            <BrandLogo size="xs" />
           </div>
         </div>
 

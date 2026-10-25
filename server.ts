@@ -6,7 +6,7 @@ import { createServer as createViteServer } from 'vite';
 import { Telegraf } from 'telegraf';
 import { GoogleGenAI, Type } from '@google/genai';
 import { query, getPool } from './src/db.ts';
-import { formatMealTimestamp } from './src/utils/dateTime.ts';
+import { formatMealTimestamp, isValidTimezone, resolveValidTimezone } from './src/utils/dateTime.ts';
 
 interface MealItem {
   id: string;
@@ -49,6 +49,10 @@ interface DashboardUserPayload {
     goalPace: string;
     joinedDate: string;
     goal?: string | null;
+    connectedPlatform?: 'telegram' | 'whatsapp';
+    telegramChatId?: string | number;
+    status?: 'trial' | 'active' | 'pending_payment' | 'expired' | 'canceled';
+    trialEndsAt?: string | null;
   };
   nutritionTargets: {
     calories: number;
@@ -112,6 +116,8 @@ const tokenDatabase: Record<string, DashboardUserPayload> = {
       phoneNumber: '+1 (555) 234-5678',
       goalPace: '1.0 lb / week (Moderate deficit)',
       joinedDate: 'Sep 15, 2026',
+      status: 'trial',
+      trialEndsAt: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString(),
     },
     nutritionTargets: {
       calories: 2050,
@@ -550,6 +556,7 @@ export interface DatabaseUser {
   telegram_chat_id?: string | number | null;
   telegram_from_id?: string | number | null;
   telegram_username?: string | null;
+  timezone?: string | null;
   updated_at?: Date;
 }
 
@@ -567,6 +574,7 @@ export interface DbUserRow {
   telegram_chat_id: string | number | null;
   telegram_from_id: string | number | null;
   telegram_username: string | null;
+  timezone?: string | null;
   created_at: Date | string;
   updated_at: Date | string;
 }
@@ -755,13 +763,51 @@ async function resolveUserIdFromSessionToken(rawToken: string): Promise<string |
 const resolveUserIdFromTokenOrPhone = resolveUserIdFromSessionToken;
 
 /**
+ * Infers a standard IANA timezone from a phone country calling code
+ */
+export function inferTimezoneFromPhone(phone?: string | null): string {
+  if (!phone) return 'UTC';
+  const clean = phone.replace(/\D/g, '');
+  if (clean.startsWith('972')) return 'Asia/Jerusalem';
+  if (clean.startsWith('91')) return 'Asia/Kolkata';
+  if (clean.startsWith('55')) return 'America/Sao_Paulo';
+  if (clean.startsWith('52')) return 'America/Mexico_City';
+  if (clean.startsWith('54')) return 'America/Argentina/Buenos_Aires';
+  if (clean.startsWith('57')) return 'America/Bogota';
+  if (clean.startsWith('56')) return 'America/Santiago';
+  if (clean.startsWith('44')) return 'Europe/London';
+  if (clean.startsWith('1')) return 'America/New_York';
+  return 'UTC';
+}
+
+/**
+ * Resolves request timezone from headers, query params, or user phone fallback
+ */
+export function resolveRequestTimezone(req: Request, fallbackPhone?: string | null): string {
+  const headerTz = req.headers['x-timezone'] as string | undefined;
+  if (headerTz && isValidTimezone(headerTz)) {
+    return headerTz.trim();
+  }
+  const queryTz = req.query.tz as string | undefined;
+  if (queryTz && isValidTimezone(queryTz)) {
+    return queryTz.trim();
+  }
+  if (fallbackPhone) {
+    const phoneTz = inferTimezoneFromPhone(fallbackPhone);
+    if (isValidTimezone(phoneTz)) return phoneTz;
+  }
+  return 'UTC';
+}
+
+/**
  * Loads a user's dashboard data from PostgreSQL (users, nutrition_profiles, meals, food_items)
  * Accurately calculates daily consumed totals based on timezone.
  */
 async function getDashboardDataFromDb(
   userId: string,
-  userTimezone: string = 'Asia/Jerusalem'
+  userTimezone: string = 'UTC'
 ): Promise<DashboardUserPayload | null> {
+  const resolvedTz = resolveValidTimezone(userTimezone, 'UTC');
   try {
     const userRes = await query<DbUserRow>('SELECT * FROM users WHERE id = $1 LIMIT 1', [userId]);
     if (userRes.rows.length === 0) return null;
@@ -807,7 +853,7 @@ async function getDashboardDataFromDb(
 
     const allMeals: (MealItem & { rawMealTime: Date })[] = mealsRes.rows.map(m => {
       const d = new Date(m.meal_time);
-      const timeStr = formatMealTimestamp(m.meal_time, userTimezone);
+      const timeStr = formatMealTimestamp(m.meal_time, resolvedTz);
       return {
         id: m.id,
         name: m.name,
@@ -836,11 +882,11 @@ async function getDashboardDataFromDb(
     };
 
     const now = new Date();
-    const todayDateStr = getLocalDateStr(now, userTimezone);
+    const todayDateStr = getLocalDateStr(now, resolvedTz);
 
     // Filter meals for Today strictly by user's timezone date
-    const todayMeals = allMeals.filter(m => getLocalDateStr(m.rawMealTime, userTimezone) === todayDateStr);
-    const pastMeals = allMeals.filter(m => getLocalDateStr(m.rawMealTime, userTimezone) !== todayDateStr);
+    const todayMeals = allMeals.filter(m => getLocalDateStr(m.rawMealTime, resolvedTz) === todayDateStr);
+    const pastMeals = allMeals.filter(m => getLocalDateStr(m.rawMealTime, resolvedTz) !== todayDateStr);
 
     // Sum macros consumed TODAY only
     let consumedCalories = 0;
@@ -871,7 +917,7 @@ async function getDashboardDataFromDb(
     // Group past meals into History items
     const historyMap: Record<string, { calories: number; protein: number; carbs: number; fat: number; count: number; dateObj: Date }> = {};
     for (const m of pastMeals) {
-      const dKey = getLocalDateStr(m.rawMealTime, userTimezone);
+      const dKey = getLocalDateStr(m.rawMealTime, resolvedTz);
       if (!historyMap[dKey]) {
         historyMap[dKey] = { calories: 0, protein: 0, carbs: 0, fat: 0, count: 0, dateObj: m.rawMealTime };
       }
@@ -906,6 +952,12 @@ async function getDashboardDataFromDb(
     const cleanTodayMeals: MealItem[] = todayMeals.map(({ rawMealTime, ...rest }) => rest);
     const cleanAllMeals: MealItem[] = allMeals.map(({ rawMealTime, ...rest }) => rest);
 
+    const isTelegramUser = Boolean(
+      user.telegram_chat_id ||
+      (user.phone_number && user.phone_number.startsWith('tg_')) ||
+      allMeals.some(m => m.loggedVia && m.loggedVia.startsWith('telegram'))
+    );
+
     const payload: DashboardUserPayload = {
       user: {
         id: user.id,
@@ -916,6 +968,10 @@ async function getDashboardDataFromDb(
         goalPace,
         joinedDate,
         goal: profile?.goal || null,
+        connectedPlatform: isTelegramUser ? 'telegram' : 'whatsapp',
+        telegramChatId: user.telegram_chat_id || undefined,
+        status: user.status,
+        trialEndsAt: user.trial_ends_at ? (typeof user.trial_ends_at === 'string' ? user.trial_ends_at : user.trial_ends_at.toISOString()) : null,
       },
       nutritionTargets: {
         calories: dailyGoal,
@@ -965,7 +1021,7 @@ async function getDashboardDataFromDb(
       },
       meals: cleanTodayMeals.length > 0 ? cleanTodayMeals : cleanAllMeals,
       history: historyItems,
-      lastSyncedAt: 'Just now via WhatsApp',
+      lastSyncedAt: isTelegramUser ? 'Just now via Telegram' : 'Just now via WhatsApp',
     };
 
     return payload;
@@ -1002,8 +1058,10 @@ async function saveMealToDb(
       carbs?: number;
       fat?: number;
     }>;
-  }
+  },
+  userTimezone: string = 'UTC'
 ): Promise<MealItem | null> {
+  const resolvedTz = resolveValidTimezone(userTimezone, 'UTC');
   const pool = getPool();
   const client = await pool.connect();
   try {
@@ -1019,7 +1077,7 @@ async function saveMealToDb(
         return {
           id: existing.id,
           name: existing.name,
-          time: formatMealTimestamp(existing.meal_time, 'Asia/Jerusalem'),
+          time: formatMealTimestamp(existing.meal_time, resolvedTz),
           mealType: existing.meal_type,
           calories: Number(existing.calories) || 0,
           protein: Number(existing.protein_g) || 0,
@@ -1123,7 +1181,7 @@ async function saveMealToDb(
     return {
       id: mealId,
       name: meal.name.trim() || 'Logged Meal',
-      time: formatMealTimestamp(now, 'Asia/Jerusalem'),
+      time: formatMealTimestamp(now, resolvedTz),
       mealType: validMealType,
       calories: Math.max(0, Math.round(meal.calories)),
       protein: Math.max(0, Number(meal.protein) || 0),
@@ -1297,11 +1355,22 @@ export const prisma = {
           [target.trim(), e164Phone, standardPhone, cleanDigits]
         );
         if (res.rows.length > 0) {
-          if (res.rows.length > 1) {
+          const uniqueUserIds = new Set(res.rows.map(r => r.id));
+          if (uniqueUserIds.size > 1) {
+            // Check if there is exactly one user whose phone number matches the strict exact requested string
+            const strictExact = res.rows.filter(r => r.phone_number === target.trim() || r.phone_number === e164Phone);
+            const strictExactUserIds = new Set(strictExact.map(r => r.id));
+            if (strictExactUserIds.size === 1) {
+              const user = mapDbRowToUser(strictExact[0]);
+              usersStore.set(user.phone_number, user);
+              if (cleanDigits) usersStore.set(cleanDigits, user);
+              return user;
+            }
             console.warn(
-              `[Phone Ambiguity Detected]: ${res.rows.length} user records matched phone criteria '${target}'. Selecting deterministically by exact/canonical match and earliest creation date.`,
+              `[Phone Ambiguity Rejected]: Multiple distinct user records (${uniqueUserIds.size}) matched phone '${target}'. Failing safely without guessing by creation date or meal count.`,
               res.rows.map(r => ({ id: r.id, phone: r.phone_number, created_at: r.created_at }))
             );
+            return null;
           }
           const user = mapDbRowToUser(res.rows[0]);
           usersStore.set(user.phone_number, user);
@@ -2018,6 +2087,7 @@ async function startServer() {
       }
 
       // 3. Persist meal using existing saveMealToDb (atomic transaction & idempotency check)
+      const userTz = inferTimezoneFromPhone(user.phone_number);
       const savedMeal = await saveMealToDb(user.id, {
         name: parsedMeal.name,
         mealType: parsedMeal.mealType || 'snack',
@@ -2028,7 +2098,7 @@ async function startServer() {
         loggedVia: photo?.loggedVia || 'telegram_text',
         description: rawMealText.slice(0, 500) || undefined,
         idempotencyKey,
-      });
+      }, userTz);
 
       const replyMessage = savedMeal
         ? `✅ Logged: ${savedMeal.name} (${savedMeal.calories} kcal)\n📊 P: ${savedMeal.protein}g | C: ${savedMeal.carbs}g | F: ${savedMeal.fat}g`
@@ -2243,10 +2313,16 @@ async function startServer() {
       // Check if user already exists to preserve their verification status and name
       const existingUser = await prisma.user.findUnique({ where: { phone_number: cleanPhone } });
       const targetPhone = existingUser ? existingUser.phone_number : normalizePhoneToE164(cleanPhone);
+
+      // CRITICAL: NEVER overwrite an existing user's authoritative name with a different name entered during re-registration
+      const authoritativeName = (existingUser && existingUser.name && existingUser.name !== 'Member')
+        ? existingUser.name
+        : (userName && userName !== 'Member' ? userName : 'Member');
+
       const user = await prisma.user.upsert({
         where: { phone_number: targetPhone },
         update: {
-          name: userName && userName !== 'Member' ? userName : (existingUser?.name || 'Member'),
+          name: authoritativeName,
           verification_code: verificationCode,
           otp_code_hash: codeHash,
           otp_expires_at: otpExpiresAt,
@@ -2254,7 +2330,7 @@ async function startServer() {
           is_verified: existingUser ? existingUser.is_verified : false,
         },
         create: {
-          name: userName,
+          name: authoritativeName,
           phone_number: targetPhone,
           created_at: now,
           trial_ends_at: trialEndsAt,
@@ -2292,6 +2368,8 @@ async function startServer() {
         success: true,
         deepLinkUrl,
         message: 'One-time verification code generated successfully',
+        isExistingUser: Boolean(existingUser),
+        registeredName: existingUser?.name || undefined,
         ...(isProd ? {} : { devCode: verificationCode }),
       });
     } catch (error) {
@@ -2389,8 +2467,10 @@ async function startServer() {
       const trialEndsAt = new Date();
       trialEndsAt.setDate(now.getDate() + 5);
 
-      const userName = (existingUser?.name || profile?.name || 'Member').trim();
-      const firstName = userName.split(' ')[0] || userName;
+      const authoritativeName = (existingUser && existingUser.name && existingUser.name !== 'Member')
+        ? existingUser.name
+        : (profile?.name || existingUser?.name || 'Member').trim();
+      const firstName = authoritativeName.split(' ')[0] || authoritativeName;
 
       // Update user verification status in PostgreSQL database
       // CRITICAL: Clear otp_code_hash, otp_expires_at, and verification_code to prevent OTP reuse!
@@ -2399,7 +2479,7 @@ async function startServer() {
       const user = await prisma.user.upsert({
         where: { phone_number: targetPhone },
         update: {
-          name: userName && userName !== 'Member' ? userName : (existingUser?.name || 'Member'),
+          name: authoritativeName,
           verification_code: null,
           is_verified: true,
           otp_code_hash: null,
@@ -2407,7 +2487,7 @@ async function startServer() {
           otp_attempts: 0,
         },
         create: {
-          name: userName,
+          name: authoritativeName,
           phone_number: targetPhone,
           created_at: now,
           trial_ends_at: trialEndsAt,
@@ -2451,39 +2531,49 @@ async function startServer() {
         (req.headers['x-forwarded-for'] || req.socket.remoteAddress) as string | undefined
       ).catch(() => {});
 
-      const userTz = (req.headers['x-timezone'] as string) || (req.query.tz as string) || 'Asia/Jerusalem';
+      const userTz = resolveRequestTimezone(req, user.phone_number);
       let userDashboard = tokenDatabase[tokenSlug] || (await getDashboardDataFromDb(user.id, userTz));
 
       // ONLY save nutrition profile if explicitly passed in request (e.g. from onboarding questionnaire)
+      // AND only if the user does NOT already have an established profile in PostgreSQL.
+      // NEVER overwrite an existing user's saved nutrition targets during registration/login.
       const hasOnboardingProfile = Boolean(
         profile && (profile.dailyGoal || profile.targetDailyCalories || profile.targetProtein || profile.goal)
       );
 
       if (hasOnboardingProfile) {
-        const targetCalories = Number(profile?.targetDailyCalories || profile?.dailyGoal) || 2100;
-        const targetProtein = Number(profile?.targetProteinGrams || profile?.targetProtein) || 155;
-        const targetCarbs =
-          Number(profile?.targetCarbsGrams || profile?.targetCarbs) ||
-          Math.max(50, Math.round((targetCalories * 0.45) / 4));
-        const targetFat =
-          Number(profile?.targetFatsGrams || profile?.targetFat) ||
-          Math.max(25, Math.round((targetCalories * 0.25) / 9));
+        const existingProfileRes = await query<{ id: string }>(
+          'SELECT id FROM nutrition_profiles WHERE user_id = $1 LIMIT 1',
+          [user.id]
+        );
+        const alreadyHasProfile = existingProfileRes.rows.length > 0;
 
-        await saveNutritionProfileToDb(user.id, {
-          targetCalories,
-          targetProtein,
-          targetCarbs,
-          targetFat,
-          goalPace: profile?.weightLossPace || profile?.goalPace || '1.0 lb / week',
-          goal: (profile?.goal as any) || 'lose_weight',
-          activityLevel: (profile?.activityLevel as any) || 'moderate',
-          age: profile?.age ? Number(profile.age) : undefined,
-          heightCm: profile?.heightCm ? Number(profile.heightCm) : undefined,
-          weightKg: profile?.weightKg ? Number(profile.weightKg) : undefined,
-          sex: profile?.sex,
-          targetWeightKg: profile?.targetWeightKg ? Number(profile.targetWeightKg) : undefined,
-          progressRateKgPerWeek: profile?.progressRateKgPerWeek ? Number(profile.progressRateKgPerWeek) : undefined,
-        }).catch(() => {});
+        if (!alreadyHasProfile) {
+          const targetCalories = Number(profile?.targetDailyCalories || profile?.dailyGoal) || 2100;
+          const targetProtein = Number(profile?.targetProteinGrams || profile?.targetProtein) || 155;
+          const targetCarbs =
+            Number(profile?.targetCarbsGrams || profile?.targetCarbs) ||
+            Math.max(50, Math.round((targetCalories * 0.45) / 4));
+          const targetFat =
+            Number(profile?.targetFatsGrams || profile?.targetFat) ||
+            Math.max(25, Math.round((targetCalories * 0.25) / 9));
+
+          await saveNutritionProfileToDb(user.id, {
+            targetCalories,
+            targetProtein,
+            targetCarbs,
+            targetFat,
+            goalPace: profile?.weightLossPace || profile?.goalPace || '1.0 lb / week',
+            goal: (profile?.goal as any) || 'lose_weight',
+            activityLevel: (profile?.activityLevel as any) || 'moderate',
+            age: profile?.age ? Number(profile.age) : undefined,
+            heightCm: profile?.heightCm ? Number(profile.heightCm) : undefined,
+            weightKg: profile?.weightKg ? Number(profile.weightKg) : undefined,
+            sex: profile?.sex,
+            targetWeightKg: profile?.targetWeightKg ? Number(profile.targetWeightKg) : undefined,
+            progressRateKgPerWeek: profile?.progressRateKgPerWeek ? Number(profile.progressRateKgPerWeek) : undefined,
+          }).catch(() => {});
+        }
 
         userDashboard = await getDashboardDataFromDb(user.id, userTz);
       }
@@ -2498,10 +2588,11 @@ async function startServer() {
         success: true,
         message: 'Account verified successfully',
         token: tokenSlug,
+        isExistingUser: Boolean(existingUser),
         user: {
           id: user.id,
           firstName: userPayload?.user.firstName || firstName,
-          name: userName,
+          name: authoritativeName,
           phoneNumber: cleanPhone,
         },
         data: userPayload,
@@ -2713,7 +2804,7 @@ async function startServer() {
     // 1. Resolve user strictly from PostgreSQL sessions table
     const resolvedUserId = await resolveUserIdFromSessionToken(rawToken);
     if (resolvedUserId) {
-      const userTz = (req.headers['x-timezone'] as string) || (req.query.tz as string) || 'Asia/Jerusalem';
+      const userTz = resolveRequestTimezone(req);
       const dbDashboard = await getDashboardDataFromDb(resolvedUserId, userTz);
       if (dbDashboard) {
         tokenDatabase[rawToken] = dbDashboard;
@@ -2782,6 +2873,8 @@ async function startServer() {
             name: 'Alex Morgan',
             phone: '+1 (555) 234-5678',
             status: 'trial',
+            trialEndsAt: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString(),
+            timezone: 'America/New_York',
           },
         });
       }
@@ -2832,6 +2925,8 @@ async function startServer() {
           name: user.name,
           phone: user.phone_number,
           status: user.status,
+          trialEndsAt: user.trial_ends_at ? (typeof user.trial_ends_at === 'string' ? user.trial_ends_at : user.trial_ends_at.toISOString()) : null,
+          timezone: user.timezone || null,
         },
       });
     } catch (err: any) {
@@ -3056,6 +3151,43 @@ async function startServer() {
       return res.status(401).json({ success: false, error: 'Unauthorized: Invalid or expired session token' });
     }
 
+    // Verify subscription status on the server and restrict protected API actions for expired, unsubscribed users
+    let userRecord: DatabaseUser | null = null;
+    try {
+      const uRes = await query<DbUserRow>('SELECT * FROM users WHERE id = $1 LIMIT 1', [resolvedUserId]);
+      if (uRes.rows.length > 0) {
+        userRecord = mapDbRowToUser(uRes.rows[0]);
+      }
+    } catch (e: any) {
+      console.error('[handleAddMeal user query error]:', e.message);
+    }
+    if (!userRecord) {
+      for (const u of usersStore.values()) {
+        if (u.id === resolvedUserId) {
+          userRecord = u;
+          break;
+        }
+      }
+    }
+    if (userRecord) {
+      const now = new Date();
+      const trialEnd = userRecord.trial_ends_at ? new Date(userRecord.trial_ends_at) : null;
+      const isTrialExpired = userRecord.status === 'trial' && trialEnd ? now > trialEnd : false;
+      const isUnsubscribedOrExpired =
+        userRecord.status === 'expired' ||
+        userRecord.status === 'pending_payment' ||
+        userRecord.status === 'canceled' ||
+        isTrialExpired;
+
+      if (userRecord.status !== 'active' && isUnsubscribedOrExpired) {
+        return res.status(403).json({
+          success: false,
+          error: 'Subscription required: Your 5-day free trial has expired. Please subscribe for $5/month to continue.',
+          code: 'SUBSCRIPTION_REQUIRED',
+        });
+      }
+    }
+
     const {
       name,
       mealType,
@@ -3094,8 +3226,10 @@ async function startServer() {
       foodItems: Array.isArray(finalFoodItems) ? finalFoodItems : undefined,
     };
 
+    const userTz = resolveRequestTimezone(req);
+
     // Persist to Neon PostgreSQL
-    const savedMeal = await saveMealToDb(resolvedUserId, newMealData);
+    const savedMeal = await saveMealToDb(resolvedUserId, newMealData, userTz);
     if (!savedMeal) {
       return res.status(500).json({
         success: false,
@@ -3104,7 +3238,6 @@ async function startServer() {
     }
 
     // Load fresh dashboard data after database write
-    const userTz = (req.headers['x-timezone'] as string) || (req.query.tz as string) || 'Asia/Jerusalem';
     const freshDbDashboard = await getDashboardDataFromDb(resolvedUserId, userTz);
 
     if (freshDbDashboard) {
@@ -3140,6 +3273,43 @@ async function startServer() {
       return res.status(401).json({ success: false, error: 'Unauthorized: Invalid or expired session' });
     }
 
+    // Verify subscription status on the server and restrict protected API actions for expired, unsubscribed users
+    let deleteUserRecord: DatabaseUser | null = null;
+    try {
+      const uRes = await query<DbUserRow>('SELECT * FROM users WHERE id = $1 LIMIT 1', [resolvedUserId]);
+      if (uRes.rows.length > 0) {
+        deleteUserRecord = mapDbRowToUser(uRes.rows[0]);
+      }
+    } catch (e: any) {
+      console.error('[handleDeleteMeal user query error]:', e.message);
+    }
+    if (!deleteUserRecord) {
+      for (const u of usersStore.values()) {
+        if (u.id === resolvedUserId) {
+          deleteUserRecord = u;
+          break;
+        }
+      }
+    }
+    if (deleteUserRecord) {
+      const now = new Date();
+      const trialEnd = deleteUserRecord.trial_ends_at ? new Date(deleteUserRecord.trial_ends_at) : null;
+      const isTrialExpired = deleteUserRecord.status === 'trial' && trialEnd ? now > trialEnd : false;
+      const isUnsubscribedOrExpired =
+        deleteUserRecord.status === 'expired' ||
+        deleteUserRecord.status === 'pending_payment' ||
+        deleteUserRecord.status === 'canceled' ||
+        isTrialExpired;
+
+      if (deleteUserRecord.status !== 'active' && isUnsubscribedOrExpired) {
+        return res.status(403).json({
+          success: false,
+          error: 'Subscription required: Your 5-day free trial has expired. Please subscribe for $5/month to manage meals.',
+          code: 'SUBSCRIPTION_REQUIRED',
+        });
+      }
+    }
+
     const mealId = (req.params.id || req.body?.id || (req.query.id as string))?.trim();
     if (!mealId) {
       return res.status(400).json({ success: false, error: 'Meal id is required' });
@@ -3158,7 +3328,7 @@ async function startServer() {
         }
       }
 
-      const userTz = (req.headers['x-timezone'] as string) || (req.query.tz as string) || 'Asia/Jerusalem';
+      const userTz = resolveRequestTimezone(req);
       const updatedDashboard = await getDashboardDataFromDb(resolvedUserId, userTz);
       return res.json({ success: true, message: 'Meal deleted successfully', data: updatedDashboard });
     } catch (err: any) {

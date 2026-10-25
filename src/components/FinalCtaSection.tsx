@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowRight, CheckCircle2, MessageCircle } from 'lucide-react';
+import { ScrollReveal } from './ScrollReveal';
 
 interface FinalCtaSectionProps {
   onOpenFunnel: () => void;
@@ -7,9 +8,10 @@ interface FinalCtaSectionProps {
 
 export const FinalCtaSection: React.FC<FinalCtaSectionProps> = ({ onOpenFunnel }) => {
   return (
-    <section className="py-20 md:py-28 bg-[#F9FBF9] border-t border-[#1B3E09]/[0.06] relative overflow-hidden">
+    <section className="py-10 md:py-14 bg-[#F9FBF9] border-t border-[#1B3E09]/[0.06] relative overflow-hidden">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        <div className="bg-[#1B3E09] rounded-3xl p-8 sm:p-14 shadow-[0_20px_60px_-15px_rgba(27,62,9,0.25)] border border-white/[0.08] text-center space-y-6">
+        <ScrollReveal delay={0} distance={24}>
+          <div className="bg-[#1B3E09] rounded-3xl p-8 sm:p-14 shadow-[0_20px_60px_-15px_rgba(27,62,9,0.25)] border border-white/[0.08] text-center space-y-6">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#142E07] text-[#EBF3EC] border border-[#EBF3EC]/10 text-xs font-semibold">
             <MessageCircle className="w-3.5 h-3.5 text-[#EBF3EC]" />
             <span>No App Download Required</span>
@@ -50,7 +52,8 @@ export const FinalCtaSection: React.FC<FinalCtaSectionProps> = ({ onOpenFunnel }
             </span>
           </div>
         </div>
-      </div>
-    </section>
-  );
+      </ScrollReveal>
+    </div>
+  </section>
+);
 };

@@ -1,6 +1,6 @@
 import React from 'react';
-import { ArrowRight, MessageSquare, CheckCircle2 } from 'lucide-react';
-import { InteractiveWhatsAppDemo } from './InteractiveWhatsAppDemo';
+import { ArrowRight } from 'lucide-react';
+import { ScrollReveal } from './ScrollReveal';
 
 interface WhatsAppFeatureSectionProps {
   onOpenFunnel: () => void;
@@ -8,106 +8,94 @@ interface WhatsAppFeatureSectionProps {
 
 export const WhatsAppFeatureSection: React.FC<WhatsAppFeatureSectionProps> = ({ onOpenFunnel }) => {
   return (
-    <section
-      id="whatsapp-feature-section"
-      className="py-16 md:py-24 bg-[#F9FBF9] border-t border-[#1B3E09]/[0.06] relative overflow-hidden"
-    >
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          {/* Left Column: Feature Narrative & Value */}
-          <div className="lg:col-span-7 flex flex-col items-start text-left space-y-6">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#EBF3EC] text-[#1B3E09] border border-[#1B3E09]/[0.06] text-xs font-bold uppercase tracking-wider shadow-xs">
-              <MessageSquare className="w-3.5 h-3.5 text-[#1B3E09]" />
-              <span>How It Works In WhatsApp</span>
-            </div>
+    <section id="whatsapp-feature-section" className="relative overflow-hidden bg-[#FAF8F5]">
+      {/* 1. Image Banner with clean text div neatly placed on top of the image */}
+      <div className="relative w-full py-16 sm:py-20 md:py-24 overflow-hidden flex items-center justify-center text-white">
+        {/* Background Image: Plum orchard photo */}
+        <div className="absolute inset-0 overflow-hidden pointer-events-none select-none">
+          <img
+            src="/assets/aistudio/WhatsApp_Image_2026-10-20_at_14.25.33__3__50da63a9.jpeg"
+            alt="FitByMacro orchard nutrition background"
+            className="w-full h-full object-cover object-center"
+          />
+        </div>
 
-            <h2 className="text-3xl sm:text-4xl md:text-5xl font-black text-[#1B3E09] tracking-tight leading-tight">
-              Track your nutrition without opening another app.
+        {/* Exact Overlay Layer matching Opening Screen */}
+        <div className="absolute inset-0 bg-black/35 pointer-events-none" />
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(to bottom, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.15) 50%, rgba(0,0,0,0.6) 75%, rgba(0,0,0,0.85) 100%)',
+          }}
+        />
+
+        {/* Text DIV neatly centered and arranged on the image */}
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 w-full text-center">
+          <ScrollReveal delay={0} distance={20} className="w-full space-y-4 max-w-3xl mx-auto flex flex-col items-center">
+            {/* Headline */}
+            <h2
+              id="track-nutrition-headline"
+              style={{
+                fontSize: '21px',
+                lineHeight: '28px',
+                fontFamily: 'Georgia, serif',
+              }}
+              className="font-black text-white tracking-tight scroll-mt-24 text-center max-w-2xl mx-auto"
+            >
+              Let go of judgment and negative thoughts! Food is fuel, a tool to achieve your goals, and a source of enjoyment.
             </h2>
 
-            <p className="text-base sm:text-lg text-[#1B3E09]/80 font-medium leading-relaxed max-w-xl">
-              You don’t need to weigh your food or manually search ingredients. Just send what you eat to WhatsApp. FitbyMacro estimates your nutrition, logs it automatically, and shows you how many calories you have left for the day.
+            {/* Philosophy text */}
+            <p
+              style={{
+                width: '346.333px',
+                maxWidth: '100%',
+                height: '206px',
+                lineHeight: '20px',
+                fontSize: '16px',
+              }}
+              className="text-[#F0F4EF] font-medium mx-auto"
+            >
+              The idea is not just to receive a calorie number, but to understand what it means and how to use it to fuel your body. You send me your meals, and I analyze the macronutrient breakdown, ingredient quality, and energy density — all of which directly affect how full and satisfied you feel.
             </p>
 
-            {/* Benefit Checkpoints */}
-            <div className="w-full space-y-3.5 pt-1">
-              <div className="flex items-start gap-3 text-sm text-[#1B3E09]">
-                <div className="w-6 h-6 rounded-full bg-[#1B3E09] text-[#EBF3EC] flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 shadow-xs">
-                  ✓
-                </div>
-                <div>
-                  <strong className="font-extrabold text-[#1B3E09] block text-sm sm:text-base">
-                    Send photo, voice, or text
-                  </strong>
-                  <span className="text-[#1B3E09]/75 font-medium text-xs sm:text-sm">
-                    Snap a quick picture of your plate or send a message. Takes under 3 seconds.
-                  </span>
-                </div>
-              </div>
+            <p className="text-base sm:text-lg text-[#F0F4EF] font-medium leading-relaxed max-w-2xl mx-auto">
+              Nutritional analysis helps you look at food objectively, with a positive and growth-oriented mindset.
+            </p>
 
-              <div className="flex items-start gap-3 text-sm text-[#1B3E09]">
-                <div className="w-6 h-6 rounded-full bg-[#1B3E09] text-[#EBF3EC] flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 shadow-xs">
-                  ✓
-                </div>
-                <div>
-                  <strong className="font-extrabold text-[#1B3E09] block text-sm sm:text-base">
-                    Instant nutritional breakdown
-                  </strong>
-                  <span className="text-[#1B3E09]/75 font-medium text-xs sm:text-sm">
-                    Accurate estimates of calories, protein, carbs, and healthy fats.
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3 text-sm text-[#1B3E09]">
-                <div className="w-6 h-6 rounded-full bg-[#1B3E09] text-[#EBF3EC] flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 shadow-xs">
-                  ✓
-                </div>
-                <div>
-                  <strong className="font-extrabold text-[#1B3E09] block text-sm sm:text-base">
-                    Live daily calorie budget
-                  </strong>
-                  <span className="text-[#1B3E09]/75 font-medium text-xs sm:text-sm">
-                    Always know exactly how many calories you have remaining for fat loss or muscle gain.
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* CTA Button */}
-            <div className="pt-2 w-full sm:w-auto">
-              <button
-                onClick={onOpenFunnel}
-                className="w-full sm:w-auto px-8 py-4 rounded-2xl text-base font-black text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all shadow-xl shadow-[#1B3E09]/20 flex items-center justify-center gap-2 cursor-pointer border border-[#1B3E09]/10"
-              >
-                <span>Try FitbyMacro Free on WhatsApp</span>
-                <ArrowRight className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="flex items-center gap-3 text-xs text-[#1B3E09]/80 font-semibold pt-1">
-              <span className="inline-flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#1B3E09]" />
-                <span>5-Day Free Trial</span>
-              </span>
-              <span>•</span>
-              <span className="inline-flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#1B3E09]" />
-                <span>No Credit Card Needed</span>
-              </span>
-              <span>•</span>
-              <span className="inline-flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#1B3E09]" />
-                <span>Runs in WhatsApp</span>
-              </span>
-            </div>
-          </div>
-
-          {/* Right Column: The Phone Feature */}
-          <div className="lg:col-span-5 flex justify-center w-full">
-            <InteractiveWhatsAppDemo />
-          </div>
+            {/* Quote on Goals */}
+            <p
+              style={{
+                fontSize: '18px',
+                color: '#fbfbfb',
+                fontFamily: "'Playfair Display', Georgia, serif",
+              }}
+              className="font-bold tracking-tight pt-2"
+            >
+              Your goals deserve a better system
+            </p>
+          </ScrollReveal>
         </div>
+      </div>
+
+      {/* 2. Button and Details moved BELOW the image */}
+      <div className="py-7 sm:py-8 bg-[#FAF8F5] border-b border-[#1B3E09]/[0.08] text-center">
+        <ScrollReveal delay={80} distance={16} className="max-w-xl mx-auto px-4 flex flex-col items-center justify-center space-y-2.5">
+          <button
+            id="how-it-works-start-free-trial-btn"
+            onClick={onOpenFunnel}
+            className="w-full sm:w-auto px-9 py-4 rounded-2xl text-base font-black text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all shadow-xl shadow-[#1B3E09]/15 flex items-center justify-center gap-2.5 cursor-pointer uppercase tracking-wider group border border-[#1B3E09]/10"
+          >
+            <span>START YOUR FREE TRIAL</span>
+            <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+          </button>
+
+          {/* Reassurance text */}
+          <p className="text-xs sm:text-sm text-[#1B3E09]/75 font-semibold pt-0.5">
+            5-Day Free Trial • No Credit Card Needed • Instant Questionnaire
+          </p>
+        </ScrollReveal>
       </div>
     </section>
   );

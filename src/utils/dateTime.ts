@@ -1,6 +1,6 @@
 /**
  * Date & Time Utilities for FitByMacro
- * Formats timestamps in the user's local timezone (defaults to Asia/Jerusalem).
+ * Formats timestamps in the user's local timezone (inferred from browser, phone code, or UTC fallback).
  * Example: 2026-10-20T22:21:45.000Z -> "21.10.2026 · 01:21"
  */
 

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ShieldCheck, Sparkles } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { LegalModal, LegalTab } from './LegalModal';
+import { ScrollReveal } from './ScrollReveal';
 
 interface FooterProps {
   onOpenFunnel: () => void;
@@ -41,14 +42,14 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFunnel }) => {
   return (
     <footer className="bg-[#F9FBF9] text-[#1B3E09] pt-16 pb-24 md:pb-16 border-t border-[#1B3E09]/[0.06] text-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-[#1B3E09]/[0.06]">
+        <ScrollReveal delay={0} distance={18}>
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-[#1B3E09]/[0.06]">
           {/* Col 1: Brand */}
           <div className="md:col-span-5 space-y-4">
             <div className="flex items-center gap-3">
-              <BrandLogo size="sm" />
-              <span className="font-black text-lg text-[#1B3E09] tracking-tight">Fitbymacro</span>
+              <BrandLogo size="md" />
               <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-[#EBF3EC] text-[#1B3E09] border border-[#1B3E09]/[0.06]">
-                WhatsApp AI
+                WhatsApp Nutrition
               </span>
             </div>
             <p className="text-[#1B3E09]/75 text-xs sm:text-sm leading-relaxed max-w-sm font-medium">
@@ -167,6 +168,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFunnel }) => {
         <div className="mt-4 text-[10px] text-[#1B3E09]/50 text-center leading-relaxed max-w-4xl mx-auto">
           Disclaimer: WhatsApp is a registered trademark of Meta Platforms, Inc. Fitbymacro is an independent nutrition service integrating via official WhatsApp Business APIs. Nutritional estimates are for informational purposes.
         </div>
+        </ScrollReveal>
       </div>
 
       <LegalModal

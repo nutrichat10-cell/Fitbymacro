@@ -1,7 +1,6 @@
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   ArrowRight,
-  CheckCircle2,
   Calculator,
   Phone,
   Video,
@@ -12,7 +11,8 @@ import {
   Mic,
 } from 'lucide-react';
 import userAvatarImg from '../assets/images/user_avatar_chat_1790583044931.jpg';
-import fitbymacroAvatarImg from '../assets/images/fitbymacro_brand_logo_1789842729656.jpg';
+import { BrandLogo } from './BrandLogo';
+import { ScrollReveal } from './ScrollReveal';
 
 interface HeroProps {
   onOpenFunnel: () => void;
@@ -20,11 +20,48 @@ interface HeroProps {
 
 // Reusable realistic WhatsApp conversation feed shared across mobile and computer formats
 const ChatConversationFeed: React.FC = () => {
+  const feedRef = useRef<HTMLDivElement>(null);
+  const [isVisible, setIsVisible] = useState(false);
+
+  useEffect(() => {
+    const elem = feedRef.current;
+    if (!elem) return;
+
+    if (typeof window !== 'undefined' && !('IntersectionObserver' in window)) {
+      setIsVisible(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            setIsVisible(true);
+          }
+        });
+      },
+      {
+        threshold: 0.12,
+        rootMargin: '0px 0px -20px 0px',
+      }
+    );
+
+    observer.observe(elem);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <div className="w-full py-1 space-y-3.5 select-none text-left">
+    <div ref={feedRef} className="w-full py-1 space-y-3.5 select-none text-left">
       {/* User meal input (User, Right) */}
       <div className="flex items-center justify-end gap-2.5">
-        <div className="border border-[#1B3E09]/[0.06] bg-[#EBF3EC] rounded-[22px] px-4 py-2.5 sm:px-5 sm:py-3 text-[#1B3E09] font-medium text-[13px] sm:text-[14px] leading-snug tracking-tight max-w-[85%] shadow-[0_2px_8px_rgba(27,62,9,0.02)]">
+        <div
+          style={{
+            transitionDelay: isVisible ? '100ms' : '0ms',
+          }}
+          className={`border border-[#1B3E09]/[0.06] bg-[#EBF3EC] rounded-[22px] px-4 py-2.5 sm:px-5 sm:py-3 text-[#1B3E09] font-medium text-[13px] sm:text-[14px] leading-snug tracking-tight max-w-[85%] shadow-[0_2px_8px_rgba(27,62,9,0.02)] transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:shadow-md hover:border-[#1B3E09]/15 active:scale-[0.99] cursor-default ${
+            isVisible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-3 scale-[0.98]'
+          }`}
+        >
           Grilled chicken breast, sweet potato & avocado salad 🥗
         </div>
         <img
@@ -37,13 +74,15 @@ const ChatConversationFeed: React.FC = () => {
 
       {/* FitbyMacro Bot Estimation & Goal Guidance (Coach, Left) */}
       <div className="flex items-start justify-start gap-2.5">
-        <img
-          src={fitbymacroAvatarImg}
-          alt="Fitbymacro"
-          referrerPolicy="no-referrer"
-          className="w-9 h-9 rounded-full object-cover shrink-0 border border-[#1B3E09]/[0.08] shadow-xs mt-1 bg-[#1B3E09]"
-        />
-        <div className="border border-[#1B3E09]/[0.06] bg-white rounded-[24px] p-3.5 sm:p-4 text-[#1B3E09] text-[12px] sm:text-[13px] leading-relaxed tracking-tight max-w-[88%] shadow-[0_4px_16px_rgba(27,62,9,0.03)] space-y-2.5">
+        <BrandLogo mode="icon" size="md" className="mt-1" />
+        <div
+          style={{
+            transitionDelay: isVisible ? '260ms' : '0ms',
+          }}
+          className={`border border-[#1B3E09]/[0.06] bg-white rounded-[24px] p-3.5 sm:p-4 text-[#1B3E09] text-[12px] sm:text-[13px] leading-relaxed tracking-tight max-w-[88%] shadow-[0_4px_16px_rgba(27,62,9,0.03)] space-y-2.5 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(27,62,9,0.06)] hover:border-[#1B3E09]/15 ${
+            isVisible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-3 scale-[0.98]'
+          }`}
+        >
           {/* Item-by-item breakdown */}
           <div>
             <p className="font-bold text-[#1B3E09] text-[12px] sm:text-[12.5px] mb-1">
@@ -159,7 +198,14 @@ const ChatConversationFeed: React.FC = () => {
       {/* User Thank you with Heart reaction (User, Right) */}
       <div className="flex items-center justify-end gap-2.5">
         <div className="relative">
-          <div className="border border-[#1B3E09]/[0.06] bg-[#EBF3EC] rounded-full px-5 py-2 text-[#1B3E09] font-semibold text-[13px] tracking-tight shadow-xs">
+          <div
+            style={{
+              transitionDelay: isVisible ? '420ms' : '0ms',
+            }}
+            className={`border border-[#1B3E09]/[0.06] bg-[#EBF3EC] rounded-full px-5 py-2 text-[#1B3E09] font-semibold text-[13px] tracking-tight shadow-xs transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:shadow-md hover:border-[#1B3E09]/15 active:scale-[0.99] cursor-default ${
+              isVisible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-3 scale-[0.98]'
+            }`}
+          >
             Thank you!
           </div>
           {/* Red Heart reaction attached to bottom border */}
@@ -177,13 +223,15 @@ const ChatConversationFeed: React.FC = () => {
 
       {/* FitbyMacro Friendly Closing (Coach, Left) */}
       <div className="flex items-center justify-start gap-2.5 pt-0.5">
-        <img
-          src={fitbymacroAvatarImg}
-          alt="Fitbymacro"
-          referrerPolicy="no-referrer"
-          className="w-9 h-9 rounded-full object-cover shrink-0 border border-[#1B3E09]/[0.08] shadow-xs bg-[#1B3E09]"
-        />
-        <div className="border border-[#1B3E09]/[0.06] bg-white rounded-full px-5 py-2 text-[#1B3E09] font-semibold text-[13px] tracking-tight shadow-xs">
+        <BrandLogo mode="icon" size="md" />
+        <div
+          style={{
+            transitionDelay: isVisible ? '580ms' : '0ms',
+          }}
+          className={`border border-[#1B3E09]/[0.06] bg-white rounded-full px-5 py-2 text-[#1B3E09] font-semibold text-[13px] tracking-tight shadow-xs transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:shadow-md hover:border-[#1B3E09]/15 active:scale-[0.99] cursor-default ${
+            isVisible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-3 scale-[0.98]'
+          }`}
+        >
           You're welcome! Keep it up. 🎯
         </div>
       </div>
@@ -194,7 +242,7 @@ const ChatConversationFeed: React.FC = () => {
 export const Hero: React.FC<HeroProps> = ({ onOpenFunnel }) => {
   return (
     <section
-      className="relative w-full pt-16 pb-16 md:pt-24 md:pb-20 overflow-hidden bg-[#F9FBF9]"
+      className="relative w-full pt-6 pb-8 md:pt-10 md:pb-12 overflow-hidden bg-[#F9FBF9]"
       id="hero-section"
     >
       {/* Ambient soft glow background lighting */}
@@ -209,62 +257,44 @@ export const Hero: React.FC<HeroProps> = ({ onOpenFunnel }) => {
         {/* ========================================================= */}
         <div className="lg:hidden w-full flex flex-col items-center justify-center relative px-1 sm:px-4 pb-6">
           <div className="w-full max-w-md flex flex-col items-center text-center space-y-4">
-            {/* Category / Intro Tag */}
-            <div className="text-xs font-black tracking-widest uppercase text-[#1B3E09]/80 bg-[#EBF3EC] px-3 py-1 rounded-full border border-[#1B3E09]/[0.06]">
-              FITBYMACRO · NUTRITION ON WHATSAPP
-            </div>
+            {/* Category / Intro Tag & Main Headline */}
+            <ScrollReveal delay={0} distance={18} className="w-full flex flex-col items-center space-y-3">
+              <div className="flex items-center justify-center pb-1">
+                <BrandLogo size="md" variant="dark" />
+              </div>
 
-            {/* Main Headline */}
-            <h1
-              id="mobile-hero-main-headline"
-              className="text-3xl sm:text-4xl font-black tracking-tight text-[#1B3E09] leading-[1.15]"
-            >
-              Build the body you’re working for.
-            </h1>
+              <h1
+                id="mobile-hero-main-headline"
+                className="text-3xl sm:text-4xl font-black tracking-tight text-[#1B3E09] leading-[1.15]"
+                style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+              >
+                Track your nutrition in real-time
+              </h1>
+            </ScrollReveal>
 
-            {/* Benefit / Goal Description */}
-            <p className="text-[15px] leading-relaxed text-[#1B3E09]/80 font-medium">
-              Whether your goal is to lose fat, build muscle, or simply eat better, FitbyMacro makes it easy to stay on track.
-            </p>
 
-            {/* How It Works Headline */}
-            <div className="text-base font-extrabold text-[#1B3E09] tracking-tight">
-              Track my nutrition through WhatsApp.
-            </div>
-
-            {/* WhatsApp Chat Demo */}
-            <ChatConversationFeed />
+            {/* WhatsApp & Telegram Chat Demo */}
+            <ScrollReveal delay={180} distance={22} className="w-full space-y-2.5">
+              <div className="text-base font-extrabold text-[#1B3E09] tracking-tight">
+                Track my nutrition through WhatsApp or Telegram.
+              </div>
+              <ChatConversationFeed />
+            </ScrollReveal>
 
             {/* Primary CTA Button */}
-            <div className="w-full pt-1">
-              <button
-                id="mobile-hero-primary-cta"
-                type="button"
-                onClick={() => onOpenFunnel()}
-                className="w-full py-4 px-6 rounded-2xl text-base font-black text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all shadow-xl shadow-[#1B3E09]/20 flex items-center justify-center gap-2 cursor-pointer border border-[#1B3E09]/10"
-              >
-                <span>Calculate My Macros</span>
-                <ArrowRight className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Trust Badges */}
-            <div className="w-full flex items-center justify-center gap-3 text-[11px] text-[#1B3E09]/80 font-semibold pt-0.5">
-              <span className="inline-flex items-center gap-1">
-                <span className="text-[#1B3E09] font-black text-xs">✓</span>
-                <span>5-Day Free Trial</span>
-              </span>
-              <span className="text-[#1B3E09]/40">•</span>
-              <span className="inline-flex items-center gap-1">
-                <span className="text-[#1B3E09] font-black text-xs">✓</span>
-                <span>No Credit Card Needed</span>
-              </span>
-              <span className="text-[#1B3E09]/40">•</span>
-              <span className="inline-flex items-center gap-1">
-                <span className="text-[#1B3E09] font-black text-xs">✓</span>
-                <span>Runs in WhatsApp</span>
-              </span>
-            </div>
+            <ScrollReveal delay={240} distance={18} className="w-full">
+              <div className="w-full pt-1">
+                <button
+                  id="mobile-hero-primary-cta"
+                  type="button"
+                  onClick={() => onOpenFunnel()}
+                  className="w-full py-4 px-6 rounded-2xl text-base font-black text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all shadow-xl shadow-[#1B3E09]/20 flex items-center justify-center gap-2 cursor-pointer border border-[#1B3E09]/10"
+                >
+                  <span>Calculate My Macros</span>
+                  <ArrowRight className="w-5 h-5" />
+                </button>
+              </div>
+            </ScrollReveal>
           </div>
         </div>
 
@@ -274,89 +304,73 @@ export const Hero: React.FC<HeroProps> = ({ onOpenFunnel }) => {
         <div className="hidden lg:grid grid-cols-12 gap-10 xl:gap-14 items-center py-4">
           {/* Left Column: Headlines, Value Proposition & Conversion Actions */}
           <div className="col-span-7 flex flex-col items-start text-left space-y-6">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#EBF3EC] text-[#1B3E09] text-xs font-black tracking-widest uppercase border border-[#1B3E09]/[0.06] shadow-xs">
-              <span>WELCOME TO FITBYMACRO · WHATSAPP NUTRITION</span>
-            </div>
-
-            <h1
-              id="hero-main-headline"
-              className="text-5xl xl:text-6xl font-black tracking-tight text-[#1B3E09] leading-[1.08]"
-            >
-              Build the body you’re working for.
-            </h1>
-
-            <p
-              id="hero-subheadline"
-              className="text-lg text-[#1B3E09]/80 max-w-xl font-medium leading-relaxed"
-            >
-              Whether your goal is to lose fat, build muscle, or simply eat better, FitbyMacro makes it easy to stay on track.
-            </p>
-
-            <div className="text-xl font-black text-[#1B3E09] tracking-tight">
-              Track my nutrition through WhatsApp.
-            </div>
-
-            {/* Clean Stacked Feature Badges for Desktop */}
-            <div className="flex flex-wrap items-center gap-3 text-sm font-bold text-[#1B3E09]">
-              <div className="flex items-center gap-2 bg-[#EBF3EC] px-3.5 py-2 rounded-xl border border-[#1B3E09]/[0.06] shadow-2xs">
-                <span className="text-base">📸</span>
-                <span>Photo · Voice · Text</span>
+            <ScrollReveal delay={0} distance={20} className="w-full flex flex-col items-start space-y-4">
+              <div className="inline-flex items-center pb-1">
+                <BrandLogo size="md" variant="dark" />
               </div>
-              <div className="flex items-center gap-2 bg-[#EBF3EC] px-3.5 py-2 rounded-xl border border-[#1B3E09]/[0.06] shadow-2xs">
-                <span className="text-base text-[#1B3E09]">⚡</span>
-                <span>Instant Macro Estimates</span>
-              </div>
-              <div className="flex items-center gap-2 bg-[#EBF3EC] px-3.5 py-2 rounded-xl border border-[#1B3E09]/[0.06] shadow-2xs">
-                <span className="text-base text-[#1B3E09] font-black">✓</span>
-                <span>Automatic Daily Tracking</span>
-              </div>
-            </div>
 
-            {/* Primary & Secondary Call-to-Action Buttons */}
-            <div className="w-full flex items-center gap-3.5 pt-2">
-              <button
-                id="hero-primary-cta"
-                type="button"
-                onClick={() => onOpenFunnel()}
-                className="px-8 py-4 rounded-2xl text-base font-black text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all shadow-xl shadow-[#1B3E09]/20 flex items-center justify-center gap-2.5 cursor-pointer group border border-[#1B3E09]/10"
+              <h1
+                id="hero-main-headline"
+                className="text-5xl xl:text-6xl font-black tracking-tight text-[#1B3E09] leading-[1.08]"
+                style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
               >
-                <span>Calculate My Macros</span>
-                <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-              </button>
+                Track your nutrition in real-time
+              </h1>
+            </ScrollReveal>
 
-              <a
-                href="#macro-calculator"
-                className="text-[#1B3E09] hover:text-[#0D1210] font-bold text-sm py-4 px-6 flex items-center justify-center gap-2 transition-colors border border-[#1B3E09]/[0.06] rounded-2xl bg-[#EBF3EC] hover:bg-white shadow-xs"
-              >
-                <Calculator className="w-4 h-4 text-[#1B3E09]" />
-                <span>Macro Calculator</span>
-              </a>
-            </div>
 
-            {/* Reassurance Badges */}
-            <div className="flex flex-wrap items-center gap-3 text-xs text-[#1B3E09]/80 font-semibold pt-1">
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-[#1B3E09]" />
-                <span>5-Day Free Trial</span>
-              </span>
-              <span>•</span>
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-[#1B3E09]" />
-                <span>No Credit Card Needed</span>
-              </span>
-              <span>•</span>
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-[#1B3E09]" />
-                <span>Runs in WhatsApp</span>
-              </span>
-            </div>
+            <ScrollReveal delay={160} distance={20} className="w-full space-y-4">
+              <div className="text-xl font-black text-[#1B3E09] tracking-tight">
+                Track my nutrition through WhatsApp or Telegram.
+              </div>
+
+              {/* Clean Stacked Feature Badges for Desktop */}
+              <div className="flex flex-wrap items-center gap-3 text-sm font-bold text-[#1B3E09]">
+                <div className="flex items-center gap-2 bg-[#EBF3EC] px-3.5 py-2 rounded-xl border border-[#1B3E09]/[0.06] shadow-2xs">
+                  <span className="text-base">📸</span>
+                  <span>Photo · Voice · Text</span>
+                </div>
+                <div className="flex items-center gap-2 bg-[#EBF3EC] px-3.5 py-2 rounded-xl border border-[#1B3E09]/[0.06] shadow-2xs">
+                  <span className="text-base text-[#1B3E09]">⚡</span>
+                  <span>Instant Macro Estimates</span>
+                </div>
+                <div className="flex items-center gap-2 bg-[#EBF3EC] px-3.5 py-2 rounded-xl border border-[#1B3E09]/[0.06] shadow-2xs">
+                  <span className="text-base text-[#1B3E09] font-black">✓</span>
+                  <span>Automatic Daily Tracking</span>
+                </div>
+              </div>
+            </ScrollReveal>
+
+            <ScrollReveal delay={220} distance={20} className="w-full space-y-4">
+              {/* Primary & Secondary Call-to-Action Buttons */}
+              <div className="w-full flex items-center gap-3.5 pt-2">
+                <button
+                  id="hero-primary-cta"
+                  type="button"
+                  onClick={() => onOpenFunnel()}
+                  className="px-8 py-4 rounded-2xl text-base font-black text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all shadow-xl shadow-[#1B3E09]/20 flex items-center justify-center gap-2.5 cursor-pointer group border border-[#1B3E09]/10"
+                >
+                  <span>Calculate My Macros</span>
+                  <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                </button>
+
+                <a
+                  href="#macro-calculator"
+                  className="text-[#1B3E09] hover:text-[#0D1210] font-bold text-sm py-4 px-6 flex items-center justify-center gap-2 transition-colors border border-[#1B3E09]/[0.06] rounded-2xl bg-[#EBF3EC] hover:bg-white shadow-xs"
+                >
+                  <Calculator className="w-4 h-4 text-[#1B3E09]" />
+                  <span>Macro Calculator</span>
+                </a>
+              </div>
+            </ScrollReveal>
           </div>
 
           {/* Right Column: Realistic WhatsApp Phone Mockup for Desktop */}
           <div className="col-span-5 flex justify-center lg:justify-end">
-            <div className="w-full max-w-[420px] rounded-[44px] bg-[#1B3E09] p-3 shadow-[0_20px_50px_-15px_rgba(27,62,9,0.25)] border border-[#1B3E09]/[0.08] relative">
-              {/* Phone Speaker Notch */}
-              <div className="w-28 h-4 bg-[#0A1804] rounded-full mx-auto mb-2 flex items-center justify-center gap-2">
+            <ScrollReveal delay={140} distance={28} className="w-full max-w-[420px]">
+              <div className="w-full rounded-[44px] bg-[#1B3E09] p-3 shadow-[0_20px_50px_-15px_rgba(27,62,9,0.25)] border border-[#1B3E09]/[0.08] relative">
+                {/* Phone Speaker Notch */}
+                <div className="w-28 h-4 bg-[#0A1804] rounded-full mx-auto mb-2 flex items-center justify-center gap-2">
                 <div className="w-10 h-1 bg-[#1B3E09] rounded-full" />
                 <div className="w-2.5 h-2.5 bg-[#142D07] rounded-full" />
               </div>
@@ -366,11 +380,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenFunnel }) => {
                 {/* WhatsApp Chat App Header */}
                 <div className="bg-[#1B3E09] text-white px-3.5 py-2.5 flex items-center justify-between border-b border-[#142E07] select-none">
                   <div className="flex items-center gap-2.5">
-                    <img
-                      src={fitbymacroAvatarImg}
-                      alt="FitbyMacro"
-                      className="w-8 h-8 rounded-full object-cover border border-white/30"
-                    />
+                    <BrandLogo mode="icon" size="sm" />
                     <div>
                       <div className="text-xs font-black leading-tight flex items-center gap-1 text-white">
                         <span>FitbyMacro Coach</span>
@@ -409,9 +419,11 @@ export const Hero: React.FC<HeroProps> = ({ onOpenFunnel }) => {
                 </div>
               </div>
             </div>
-          </div>
+          </ScrollReveal>
         </div>
       </div>
-    </section>
-  );
+    </div>
+  </section>
+);
 };
+

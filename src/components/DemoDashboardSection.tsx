@@ -361,12 +361,16 @@ export const DemoDashboardSection: React.FC<DemoDashboardSectionProps> = ({
                     <div className="text-right">
                       <div className="text-base font-black text-[#1B3E09] font-mono">{meal.calories} kcal</div>
                     </div>
-                    <div className="flex items-center gap-2 bg-[#EBF3EC] px-2.5 py-1 rounded-lg border border-[#1B3E09]/[0.06] text-[11px] font-mono text-[#1B3E09]">
-                      <span className="font-bold">{meal.protein}g P</span>
-                      <span className="text-[#1B3E09]/30">•</span>
-                      <span className="font-bold">{meal.carbs}g C</span>
-                      <span className="text-[#1B3E09]/30">•</span>
-                      <span className="font-bold">{meal.fat}g F</span>
+                    <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold">
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80">
+                        Protein {meal.protein}g
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80">
+                        Carbs {meal.carbs}g
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200/80">
+                        Fats {meal.fat}g
+                      </span>
                     </div>
                   </div>
                 </div>

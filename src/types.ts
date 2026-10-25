@@ -126,6 +126,8 @@ export interface UserDashboardData {
     goalPace: string;
     joinedDate: string;
     goal?: string | null;
+    status?: 'trial' | 'active' | 'pending_payment' | 'expired' | 'canceled';
+    trialEndsAt?: string | null;
   };
   summary: {
     dailyGoal: number;

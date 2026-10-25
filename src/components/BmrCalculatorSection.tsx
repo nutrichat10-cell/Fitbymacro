@@ -1,15 +1,14 @@
 import React, { useState } from 'react';
 import {
   Calculator,
-  ShieldCheck,
-  Flame,
-  Activity,
   ArrowRight,
-  Sparkles,
   Scale,
-  AlertTriangle,
-  Info,
-  CheckCircle2,
+  Phone,
+  User,
+  Lock,
+  Loader2,
+  Check,
+  MessageSquare,
 } from 'lucide-react';
 import { Sex, ActivityLevel, FitnessGoal } from '../types';
 import {
@@ -20,8 +19,13 @@ import {
   getMinimumSafeWeightKg,
   getBmiCategory,
   ACTIVITY_MULTIPLIERS,
-  MIN_SAFE_BMI,
 } from '../utils/nutritionCalculators';
+import {
+  COUNTRIES,
+  findCountryByIso,
+  formatAuthPhoneNumber,
+} from '../data/countries';
+import { startAuth, verifyOtp, setStoredToken } from '../services/authApi';
 
 interface BmrCalculatorSectionProps {
   onOpenFunnel: (prefill?: {
@@ -40,6 +44,10 @@ interface BmrCalculatorSectionProps {
 }
 
 export const BmrCalculatorSection: React.FC<BmrCalculatorSectionProps> = ({ onOpenFunnel }) => {
+  // Step navigation (1: Body Metrics, 2: Activity & Goal, 3: Targets & Registration)
+  const [activeStep, setActiveStep] = useState<1 | 2 | 3>(1);
+
+  // Bio-metrics state
   const [unitSystem, setUnitSystem] = useState<'metric' | 'imperial'>('metric');
   const [sex, setSex] = useState<Sex>('male');
   const [age, setAge] = useState<number>(28);
@@ -53,7 +61,16 @@ export const BmrCalculatorSection: React.FC<BmrCalculatorSectionProps> = ({ onOp
   const [goalWeightKg, setGoalWeightKg] = useState<number>(72);
   const [goalWeightLbs, setGoalWeightLbs] = useState<number>(158);
 
-  // Normalize metric height and weight for calculations
+  // On-page Registration Flow State
+  const [regName, setRegName] = useState<string>('');
+  const [regCountryIso, setRegCountryIso] = useState<string>('IL');
+  const [regPhone, setRegPhone] = useState<string>('');
+  const [regStep, setRegStep] = useState<'form' | 'otp' | 'success'>('form');
+  const [regOtp, setRegOtp] = useState<string>('');
+  const [regLoading, setRegLoading] = useState<boolean>(false);
+  const [regError, setRegError] = useState<string | null>(null);
+
+  // Normalization
   const effectiveHeightCm =
     unitSystem === 'metric'
       ? heightCm
@@ -77,20 +94,14 @@ export const BmrCalculatorSection: React.FC<BmrCalculatorSectionProps> = ({ onOp
   const tdee = calculateTDEE(bmr, activityLevel);
 
   // Goal calories = TDEE + (weeklyChangePounds * 500)
-  const { targetCalories, dailyAdjustment, warning } = calculateGoalCalories(
+  const { targetCalories, dailyAdjustment } = calculateGoalCalories(
     tdee,
     weeklyChangePounds
   );
 
-  // Current BMI
-  const currentBmi = calculateBMI(effectiveWeightKg, effectiveHeightCm);
-  const currentBmiCat = getBmiCategory(currentBmi);
-
   // Safe minimum weight guardrail based on BMI 18.5
   const minSafeWeightKg = getMinimumSafeWeightKg(effectiveHeightCm);
   const minSafeWeightLbs = Math.round(minSafeWeightKg * 2.20462);
-
-  // Check if goal weight is below the minimum safe BMI 18.5 limit
   const isGoalUnderweight = effectiveGoalWeightKg < minSafeWeightKg;
 
   // Determine goal category based on weekly change
@@ -117,531 +128,627 @@ export const BmrCalculatorSection: React.FC<BmrCalculatorSectionProps> = ({ onOp
     });
   };
 
+  const handleStartOnPageAuth = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!regPhone.trim()) {
+      setRegError('Please enter your mobile phone number.');
+      return;
+    }
+    const formatted = formatAuthPhoneNumber(regPhone, regCountryIso);
+    if (!formatted.isValid) {
+      setRegError('Please enter a valid mobile number.');
+      return;
+    }
+    setRegLoading(true);
+    setRegError(null);
+    try {
+      await startAuth(formatted.fullPhone, 'whatsapp', regName, regCountryIso);
+      setRegStep('otp');
+    } catch (err: any) {
+      setRegError(err?.message || 'Could not send verification code. Please check your phone number.');
+    } finally {
+      setRegLoading(false);
+    }
+  };
+
+  const handleVerifyOnPageOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!regOtp.trim()) {
+      setRegError('Please enter the 4-digit code.');
+      return;
+    }
+    setRegLoading(true);
+    setRegError(null);
+    try {
+      const formatted = formatAuthPhoneNumber(regPhone, regCountryIso);
+      const res = await verifyOtp(formatted.fullPhone, regOtp.trim(), regCountryIso, {
+        name: regName.trim(),
+        sex,
+        age,
+        heightCm: effectiveHeightCm,
+        weightKg: effectiveWeightKg,
+        goalWeightKg: effectiveGoalWeightKg,
+        activityLevel,
+        goal: derivedGoal,
+        targetDailyCalories: targetCalories,
+      });
+      const token = res.token || res.sessionToken;
+      if (token) {
+        setStoredToken(token);
+        setRegStep('success');
+        setTimeout(() => {
+          window.location.href = '/?view=dashboard';
+        }, 1500);
+      } else {
+        throw new Error('No authentication token received.');
+      }
+    } catch (err: any) {
+      setRegError(err?.message || 'Invalid code. Please try again.');
+    } finally {
+      setRegLoading(false);
+    }
+  };
+
   return (
     <section
-      id="macro-calculator"
-      className="py-24 bg-[#F9FBF9] relative overflow-hidden border-t border-b border-[#1B3E09]/[0.06] scroll-mt-16"
+      id="personal-details-registration"
+      className="py-16 md:py-24 bg-[#F9FBF9] relative overflow-hidden border-t border-b border-[#1B3E09]/[0.06] scroll-mt-20"
     >
-      <div id="bmr-calculator" className="scroll-mt-16" />
+      <div id="macro-calculator" className="scroll-mt-20" />
+      <div id="bmr-calculator" className="scroll-mt-20" />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         {/* Section Header */}
-        <div className="text-center max-w-3xl mx-auto space-y-4 mb-16">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#EBF3EC] border border-[#1B3E09]/[0.06] text-[#1B3E09] text-xs font-bold tracking-wide uppercase shadow-xs">
+        <div className="text-center max-w-2xl mx-auto space-y-3 mb-8 sm:mb-10">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#EBF3EC] border border-[#1B3E09]/[0.08] text-[#1B3E09] text-xs font-black tracking-widest uppercase shadow-xs">
             <Calculator className="w-3.5 h-3.5 text-[#1B3E09]" />
-            <span>Mifflin St. Jeor & BMI Engine</span>
+            <span>FITBYMACRO · 5-DAY TRIAL REGISTRATION</span>
           </div>
 
-          <h2 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight text-[#1B3E09]">
-            Personalized Calorie Targets{' '}
-            <span className="text-[#1B3E09] underline decoration-[#1B3E09]/30 block sm:inline">via BMR Calculator</span>
+          <h2
+            className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight text-[#1B3E09] font-['Proxima_Nova',sans-serif]"
+            style={{ fontFamily: "'Proxima Nova', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" }}
+          >
+            WHAT MY BODY NEEDS
           </h2>
 
-          <p className="text-[#1B3E09]/80 text-base sm:text-lg leading-relaxed font-medium">
-            Fitbymacro uses a BMR calculator to help you set calorie goals. During signup, you'll be
-            asked questions about your height, weight, age, and sex to estimate your BMR (basal
-            metabolic rate). You can also estimate your own BMR right here with our interactive BMR
-            calculator.
+          <p className="text-[#1B3E09]/75 text-sm sm:text-base font-medium max-w-lg mx-auto">
+            Minimalist bio-assessment and instant WhatsApp registration in 3 simple steps.
           </p>
         </div>
 
-        {/* Main Grid: Calculator on Left, Science & Results on Right */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left Column: Interactive Inputs */}
-          <div className="lg:col-span-7 bg-[#EBF3EC] rounded-3xl p-6 sm:p-8 border border-[#1B3E09]/[0.06] shadow-[0_12px_40px_rgba(27,62,9,0.04)] space-y-6 text-[#1B3E09]">
-            <div className="flex items-center justify-between border-b border-[#1B3E09]/[0.06] pb-4">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#1B3E09] text-[#EBF3EC] flex items-center justify-center">
-                  <Scale className="w-4 h-4" />
-                </div>
+        {/* Minimalist Multi-Step Registration Container (Low-Scroll Design) */}
+        <div className="bg-[#EBF3EC] rounded-3xl p-5 sm:p-8 border border-[#1B3E09]/[0.08] shadow-[0_12px_40px_rgba(27,62,9,0.04)] text-[#1B3E09]">
+          {/* Step Navigation Tabs */}
+          <div className="grid grid-cols-3 gap-2 p-1.5 rounded-2xl bg-[#F9FBF9] border border-[#1B3E09]/[0.06] mb-6">
+            <button
+              type="button"
+              onClick={() => setActiveStep(1)}
+              className={`py-2 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-bold transition-all text-center cursor-pointer flex items-center justify-center gap-1.5 ${
+                activeStep === 1
+                  ? 'bg-[#1B3E09] text-white shadow-xs'
+                  : 'text-[#1B3E09]/70 hover:text-[#1B3E09]'
+              }`}
+            >
+              <span className={`w-5 h-5 rounded-full text-[11px] font-black flex items-center justify-center ${activeStep === 1 ? 'bg-white/20 text-white' : 'bg-[#EBF3EC] text-[#1B3E09]'}`}>1</span>
+              <span className="hidden sm:inline">Body Metrics</span>
+              <span className="sm:hidden">Metrics</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveStep(2)}
+              className={`py-2 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-bold transition-all text-center cursor-pointer flex items-center justify-center gap-1.5 ${
+                activeStep === 2
+                  ? 'bg-[#1B3E09] text-white shadow-xs'
+                  : 'text-[#1B3E09]/70 hover:text-[#1B3E09]'
+              }`}
+            >
+              <span className={`w-5 h-5 rounded-full text-[11px] font-black flex items-center justify-center ${activeStep === 2 ? 'bg-white/20 text-white' : 'bg-[#EBF3EC] text-[#1B3E09]'}`}>2</span>
+              <span className="hidden sm:inline">Activity & Goal</span>
+              <span className="sm:hidden">Goal</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveStep(3)}
+              className={`py-2 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-bold transition-all text-center cursor-pointer flex items-center justify-center gap-1.5 ${
+                activeStep === 3
+                  ? 'bg-[#1B3E09] text-white shadow-xs'
+                  : 'text-[#1B3E09]/70 hover:text-[#1B3E09]'
+              }`}
+            >
+              <span className={`w-5 h-5 rounded-full text-[11px] font-black flex items-center justify-center ${activeStep === 3 ? 'bg-white/20 text-white' : 'bg-[#EBF3EC] text-[#1B3E09]'}`}>3</span>
+              <span className="hidden sm:inline">Targets & Sign-Up</span>
+              <span className="sm:hidden">Sign-Up</span>
+            </button>
+          </div>
+
+          {/* STEP 1: Body Metrics */}
+          {activeStep === 1 && (
+            <div className="space-y-5">
+              <div className="flex items-center justify-between border-b border-[#1B3E09]/[0.06] pb-3">
                 <div>
-                  <h3 className="text-lg font-black text-[#1B3E09] leading-tight">BMR & Goal Parameters</h3>
-                  <p className="text-xs text-[#1B3E09]/70 font-medium">Accurate bio-energetic estimation</p>
+                  <h3 className="text-base sm:text-lg font-black text-[#1B3E09]">1. Body Metrics</h3>
+                  <p className="text-xs text-[#1B3E09]/70 font-medium">Enter your biological profile for exact energy calculation</p>
                 </div>
-              </div>
-
-              {/* Unit Toggle */}
-              <div className="flex items-center bg-[#F9FBF9] p-1 rounded-xl border border-[#1B3E09]/[0.06] text-xs font-bold">
-                <button
-                  type="button"
-                  onClick={() => setUnitSystem('metric')}
-                  className={`px-3 py-1.5 rounded-lg transition-all ${
-                    unitSystem === 'metric'
-                      ? 'bg-[#1B3E09] text-[#EBF3EC] font-black shadow-xs'
-                      : 'text-[#1B3E09]/70 hover:text-[#1B3E09]'
-                  }`}
-                >
-                  Metric (kg/cm)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUnitSystem('imperial')}
-                  className={`px-3 py-1.5 rounded-lg transition-all ${
-                    unitSystem === 'imperial'
-                      ? 'bg-[#1B3E09] text-[#EBF3EC] font-black shadow-xs'
-                      : 'text-[#1B3E09]/70 hover:text-[#1B3E09]'
-                  }`}
-                >
-                  Imperial (lbs/ft)
-                </button>
-              </div>
-            </div>
-
-            {/* Sex & Age */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-[#1B3E09] mb-2">Biological Sex</label>
-                <div className="grid grid-cols-2 gap-2">
+                {/* Unit Switch */}
+                <div className="flex items-center bg-[#F9FBF9] p-1 rounded-xl border border-[#1B3E09]/[0.08] text-xs font-bold">
                   <button
                     type="button"
-                    onClick={() => setSex('male')}
-                    className={`py-2.5 px-3 rounded-xl text-sm font-bold border transition-all text-center ${
-                      sex === 'male'
-                        ? 'bg-[#1B3E09] border-[#1B3E09] text-[#EBF3EC]'
-                        : 'bg-[#F9FBF9] border-[#1B3E09]/[0.06] text-[#1B3E09] hover:border-[#1B3E09]/20'
-                    }`}
+                    onClick={() => setUnitSystem('metric')}
+                    className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${unitSystem === 'metric' ? 'bg-[#1B3E09] text-white' : 'text-[#1B3E09]/70'}`}
                   >
-                    Male (+5)
+                    Metric
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSex('female')}
-                    className={`py-2.5 px-3 rounded-xl text-sm font-bold border transition-all text-center ${
-                      sex === 'female'
-                        ? 'bg-[#1B3E09] border-[#1B3E09] text-[#EBF3EC]'
-                        : 'bg-[#F9FBF9] border-[#1B3E09]/[0.06] text-[#1B3E09] hover:border-[#1B3E09]/20'
-                    }`}
+                    onClick={() => setUnitSystem('imperial')}
+                    className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${unitSystem === 'imperial' ? 'bg-[#1B3E09] text-white' : 'text-[#1B3E09]/70'}`}
                   >
-                    Female (-161)
+                    Imperial
                   </button>
                 </div>
               </div>
 
-              <div>
-                <div className="flex justify-between items-center mb-2">
-                  <label className="text-xs font-bold text-[#1B3E09]">Age (years)</label>
-                  <span className="text-xs font-black text-[#1B3E09]">{age || 0} yrs</span>
-                </div>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={14}
-                  max={99}
-                  value={age || ''}
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setAge(v === '' ? ('' as any) : Number(v));
-                  }}
-                  onBlur={() => setAge((prev) => Math.max(14, Math.min(99, Number(prev) || 28)))}
-                  className="w-full bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-xl px-3.5 py-2 text-[#1B3E09] font-bold text-sm focus:outline-hidden focus:border-[#1B3E09]"
-                />
-              </div>
-            </div>
-
-            {/* Height & Current Weight */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {unitSystem === 'metric' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Sex */}
                 <div>
-                  <label className="block text-xs font-bold text-[#1B3E09] mb-2">
-                    Height (cm)
-                  </label>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={120}
-                    max={230}
-                    value={heightCm || ''}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setHeightCm(v === '' ? ('' as any) : Number(v));
-                    }}
-                    onBlur={() => setHeightCm((prev) => Math.max(120, Math.min(230, Number(prev) || 170)))}
-                    className="w-full bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-xl px-3.5 py-2 text-[#1B3E09] font-bold text-sm focus:outline-hidden focus:border-[#1B3E09]"
-                  />
-                </div>
-              ) : (
-                <div>
-                  <label className="block text-xs font-bold text-[#1B3E09] mb-2">
-                    Height (Feet & Inches)
-                  </label>
+                  <label className="block text-xs font-bold text-[#1B3E09] mb-1.5">Biological Sex</label>
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min={4}
-                      max={7}
-                      value={heightFeet || ''}
-                      onFocus={(e) => e.target.select()}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        setHeightFeet(v === '' ? ('' as any) : Number(v));
-                      }}
-                      onBlur={() => setHeightFeet((prev) => Math.max(4, Math.min(7, Number(prev) || 5)))}
-                      placeholder="ft"
-                      className="bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-xl px-3 py-2 text-[#1B3E09] font-bold text-sm focus:outline-hidden focus:border-[#1B3E09] text-center"
-                    />
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={11}
-                      value={heightInches !== undefined && heightInches !== null && !isNaN(heightInches) ? heightInches : ''}
-                      onFocus={(e) => e.target.select()}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        setHeightInches(v === '' ? ('' as any) : Number(v));
-                      }}
-                      onBlur={() => setHeightInches((prev) => Math.max(0, Math.min(11, Number(prev) || 0)))}
-                      placeholder="in"
-                      className="bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-xl px-3 py-2 text-[#1B3E09] font-bold text-sm focus:outline-hidden focus:border-[#1B3E09] text-center"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {unitSystem === 'metric' ? (
-                <div>
-                  <label className="block text-xs font-bold text-[#1B3E09] mb-2">
-                    Current Weight (kg)
-                  </label>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={35}
-                    max={250}
-                    value={weightKg || ''}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setWeightKg(v === '' ? ('' as any) : Number(v));
-                    }}
-                    onBlur={() => setWeightKg((prev) => Math.max(35, Math.min(250, Number(prev) || 78)))}
-                    className="w-full bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-xl px-3.5 py-2 text-[#1B3E09] font-bold text-sm focus:outline-hidden focus:border-[#1B3E09]"
-                  />
-                </div>
-              ) : (
-                <div>
-                  <label className="block text-xs font-bold text-[#1B3E09] mb-2">
-                    Current Weight (lbs)
-                  </label>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={80}
-                    max={500}
-                    value={weightLbs || ''}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setWeightLbs(v === '' ? ('' as any) : Number(v));
-                    }}
-                    onBlur={() => setWeightLbs((prev) => Math.max(80, Math.min(500, Number(prev) || 172)))}
-                    className="w-full bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-xl px-3.5 py-2 text-[#1B3E09] font-bold text-sm focus:outline-hidden focus:border-[#1B3E09]"
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Activity Level Selector */}
-            <div>
-              <label className="block text-xs font-bold text-[#1B3E09] mb-2">
-                Typical Activity Level (TDEE Factor)
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {(Object.keys(ACTIVITY_MULTIPLIERS) as ActivityLevel[]).map((levelKey) => {
-                  const item = ACTIVITY_MULTIPLIERS[levelKey];
-                  const isSelected = activityLevel === levelKey;
-                  return (
                     <button
-                      key={levelKey}
                       type="button"
-                      onClick={() => setActivityLevel(levelKey)}
-                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-[#1B3E09] border-[#1B3E09] text-white shadow-sm'
-                          : 'bg-[#F9FBF9] border-[#1B3E09]/[0.08] text-[#1B3E09] hover:border-[#1B3E09]/30'
+                      onClick={() => setSex('male')}
+                      className={`py-2 px-3 rounded-xl text-xs sm:text-sm font-bold border transition-all text-center cursor-pointer ${
+                        sex === 'male' ? 'bg-[#1B3E09] border-[#1B3E09] text-white' : 'bg-[#F9FBF9] border-[#1B3E09]/10 text-[#1B3E09] hover:border-[#1B3E09]/30'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className={`text-xs font-bold ${isSelected ? 'text-[#EBF3EC]' : 'text-[#1B3E09]'}`}>{item.label}</span>
-                        <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${isSelected ? 'bg-white/20 text-white' : 'bg-[#EBF3EC] text-[#1B3E09] border border-[#1B3E09]/[0.08]'}`}>
-                          {item.factor}×
-                        </span>
-                      </div>
-                      <span className={`text-[11px] block mt-1 leading-snug font-medium ${isSelected ? 'text-white/80' : 'text-[#1B3E09]/70'}`}>
-                        {item.description}
-                      </span>
+                      Male
                     </button>
-                  );
-                })}
+                    <button
+                      type="button"
+                      onClick={() => setSex('female')}
+                      className={`py-2 px-3 rounded-xl text-xs sm:text-sm font-bold border transition-all text-center cursor-pointer ${
+                        sex === 'female' ? 'bg-[#1B3E09] border-[#1B3E09] text-white' : 'bg-[#F9FBF9] border-[#1B3E09]/10 text-[#1B3E09] hover:border-[#1B3E09]/30'
+                      }`}
+                    >
+                      Female
+                    </button>
+                  </div>
+                </div>
+
+                {/* Age */}
+                <div>
+                  <label className="block text-xs font-bold text-[#1B3E09] mb-1.5">Age</label>
+                  <input
+                    type="number"
+                    min={14}
+                    max={99}
+                    value={age || ''}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => setAge(e.target.value === '' ? ('' as any) : Number(e.target.value))}
+                    onBlur={() => setAge((prev) => Math.max(14, Math.min(99, Number(prev) || 28)))}
+                    className="w-full bg-[#F9FBF9] border border-[#1B3E09]/10 rounded-xl px-3.5 py-2 text-[#1B3E09] font-bold text-sm focus:outline-none focus:border-[#1B3E09]"
+                    placeholder="28"
+                  />
+                </div>
+
+                {/* Height */}
+                <div>
+                  <label className="block text-xs font-bold text-[#1B3E09] mb-1.5">
+                    Height {unitSystem === 'metric' ? '(cm)' : '(ft & in)'}
+                  </label>
+                  {unitSystem === 'metric' ? (
+                    <input
+                      type="number"
+                      min={120}
+                      max={230}
+                      value={heightCm || ''}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => setHeightCm(e.target.value === '' ? ('' as any) : Number(e.target.value))}
+                      onBlur={() => setHeightCm((prev) => Math.max(120, Math.min(230, Number(prev) || 178)))}
+                      className="w-full bg-[#F9FBF9] border border-[#1B3E09]/10 rounded-xl px-3.5 py-2 text-[#1B3E09] font-bold text-sm focus:outline-none focus:border-[#1B3E09]"
+                      placeholder="178"
+                    />
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="number"
+                        min={4}
+                        max={7}
+                        value={heightFeet || ''}
+                        onChange={(e) => setHeightFeet(e.target.value === '' ? ('' as any) : Number(e.target.value))}
+                        placeholder="ft"
+                        className="bg-[#F9FBF9] border border-[#1B3E09]/10 rounded-xl px-3 py-2 text-[#1B3E09] font-bold text-sm text-center"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        max={11}
+                        value={heightInches || ''}
+                        onChange={(e) => setHeightInches(e.target.value === '' ? ('' as any) : Number(e.target.value))}
+                        placeholder="in"
+                        className="bg-[#F9FBF9] border border-[#1B3E09]/10 rounded-xl px-3 py-2 text-[#1B3E09] font-bold text-sm text-center"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Weight */}
+                <div>
+                  <label className="block text-xs font-bold text-[#1B3E09] mb-1.5">
+                    Current Weight {unitSystem === 'metric' ? '(kg)' : '(lbs)'}
+                  </label>
+                  <input
+                    type="number"
+                    min={unitSystem === 'metric' ? 35 : 80}
+                    max={unitSystem === 'metric' ? 250 : 500}
+                    value={unitSystem === 'metric' ? weightKg || '' : weightLbs || ''}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => {
+                      const v = e.target.value === '' ? ('' as any) : Number(e.target.value);
+                      if (unitSystem === 'metric') setWeightKg(v);
+                      else setWeightLbs(v);
+                    }}
+                    onBlur={() => {
+                      if (unitSystem === 'metric') setWeightKg((prev) => Math.max(35, Math.min(250, Number(prev) || 78)));
+                      else setWeightLbs((prev) => Math.max(80, Math.min(500, Number(prev) || 172)));
+                    }}
+                    className="w-full bg-[#F9FBF9] border border-[#1B3E09]/10 rounded-xl px-3.5 py-2 text-[#1B3E09] font-bold text-sm focus:outline-none focus:border-[#1B3E09]"
+                    placeholder="78"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setActiveStep(2)}
+                  className="px-6 py-2.5 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-bold text-sm flex items-center gap-2 cursor-pointer transition-all shadow-sm"
+                >
+                  <span>Continue: Activity & Goal</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
               </div>
             </div>
+          )}
 
-            {/* Weight Goal & Weekly Pace */}
-            <div className="p-4 rounded-2xl bg-[#F9FBF9] border border-[#1B3E09]/[0.08] space-y-4">
-              <div className="flex items-center justify-between">
+          {/* STEP 2: Activity & Goal */}
+          {activeStep === 2 && (
+            <div className="space-y-5">
+              <div className="border-b border-[#1B3E09]/[0.06] pb-3">
+                <h3 className="text-base sm:text-lg font-black text-[#1B3E09]">2. Activity Level & Target Pace</h3>
+                <p className="text-xs text-[#1B3E09]/70 font-medium">Calculates your real maintenance calories (TDEE) and goal adjustment</p>
+              </div>
+
+              {/* Activity Level - Compact Grid */}
+              <div>
+                <label className="block text-xs font-bold text-[#1B3E09] mb-2">Daily Activity Level</label>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {(Object.keys(ACTIVITY_MULTIPLIERS) as ActivityLevel[]).map((levelKey) => {
+                    const item = ACTIVITY_MULTIPLIERS[levelKey];
+                    const isSelected = activityLevel === levelKey;
+                    return (
+                      <button
+                        key={levelKey}
+                        type="button"
+                        onClick={() => setActivityLevel(levelKey)}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#1B3E09] border-[#1B3E09] text-white shadow-xs'
+                            : 'bg-[#F9FBF9] border-[#1B3E09]/10 text-[#1B3E09] hover:border-[#1B3E09]/30'
+                        }`}
+                      >
+                        <div className="text-xs font-bold">{item.label}</div>
+                        <div className={`text-[10px] ${isSelected ? 'text-white/80' : 'text-[#1B3E09]/60'}`}>
+                          {item.factor}× TDEE
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Weekly Pace */}
+              <div>
+                <label className="block text-xs font-bold text-[#1B3E09] mb-2">Weight Goal Pace</label>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  {[
+                    { value: -2, label: '-2.0 lbs/wk', sub: '-1000 kcal' },
+                    { value: -1, label: '-1.0 lb/wk', sub: '-500 kcal' },
+                    { value: -0.5, label: '-0.5 lb/wk', sub: '-250 kcal' },
+                    { value: 0, label: 'Maintain', sub: '0 kcal' },
+                    { value: 1, label: '+1.0 lb/wk', sub: '+500 kcal' },
+                  ].map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => setWeeklyChangePounds(option.value)}
+                      className={`p-2 rounded-xl border text-center transition-all cursor-pointer ${
+                        weeklyChangePounds === option.value
+                          ? 'bg-[#1B3E09] text-white font-bold border-[#1B3E09] shadow-xs'
+                          : 'bg-[#F9FBF9] border-[#1B3E09]/10 text-[#1B3E09] hover:border-[#1B3E09]/30'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">{option.label}</div>
+                      <div className={`text-[10px] ${weeklyChangePounds === option.value ? 'text-white/80' : 'text-[#1B3E09]/60'}`}>
+                        {option.sub}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-2 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setActiveStep(1)}
+                  className="px-4 py-2.5 rounded-xl text-[#1B3E09] hover:bg-[#F9FBF9] text-xs sm:text-sm font-bold cursor-pointer transition-all"
+                >
+                  ← Back to Metrics
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveStep(3)}
+                  className="px-6 py-2.5 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-bold text-sm flex items-center gap-2 cursor-pointer transition-all shadow-sm"
+                >
+                  <span>See Targets & Register</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 3: Targets & Registration */}
+          {activeStep === 3 && (
+            <div className="space-y-6">
+              {/* Macro & Target Blueprint Card */}
+              <div className="p-4 sm:p-5 rounded-2xl bg-[#1B3E09] text-[#EBF3EC] space-y-4 shadow-md">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#A8C9B0] block">
+                      Daily Energy Target
+                    </span>
+                    <span className="text-2xl sm:text-3xl font-black text-white">
+                      {targetCalories.toLocaleString()}{' '}
+                      <span className="text-sm font-semibold text-[#A8C9B0]">kcal / day</span>
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2.5 text-xs">
+                    <span className="px-2.5 py-1 rounded-lg bg-black/30 border border-white/10">
+                      BMR: <strong className="text-white">{bmr}</strong>
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-black/30 border border-white/10">
+                      TDEE: <strong className="text-white">{tdee}</strong>
+                    </span>
+                  </div>
+                </div>
+
+                {/* Macro Split with Friendly Harmonious Palette: Soft Green, Warm Amber, Soft Blue */}
+                <div className="grid grid-cols-3 gap-2.5 text-center">
+                  {/* Protein - Soft Green */}
+                  <div className="p-3 rounded-xl bg-[#2E6B18]/40 border border-[#2E6B18]/60">
+                    <span className="text-[11px] font-bold text-[#A8C9B0] block uppercase tracking-wide">
+                      Protein
+                    </span>
+                    <span className="text-lg sm:text-xl font-black text-white block mt-0.5">
+                      {Math.round((targetCalories * 0.3) / 4)}g
+                    </span>
+                    <span className="text-[10px] text-white/70">30%</span>
+                  </div>
+
+                  {/* Carbs - Warm Amber/Orange (not red) */}
+                  <div className="p-3 rounded-xl bg-[#D97706]/30 border border-[#D97706]/50">
+                    <span className="text-[11px] font-bold text-[#FDE68A] block uppercase tracking-wide">
+                      Carbs
+                    </span>
+                    <span className="text-lg sm:text-xl font-black text-white block mt-0.5">
+                      {Math.round((targetCalories * 0.4) / 4)}g
+                    </span>
+                    <span className="text-[10px] text-white/70">40%</span>
+                  </div>
+
+                  {/* Fats - Soft Blue (not grey) */}
+                  <div className="p-3 rounded-xl bg-[#2563EB]/30 border border-[#2563EB]/50">
+                    <span className="text-[11px] font-bold text-[#BFDBFE] block uppercase tracking-wide">
+                      Fats
+                    </span>
+                    <span className="text-lg sm:text-xl font-black text-white block mt-0.5">
+                      {Math.round((targetCalories * 0.3) / 9)}g
+                    </span>
+                    <span className="text-[10px] text-white/70">30%</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Direct WhatsApp Sign-Up Card */}
+              <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#1B3E09]/[0.08] space-y-3 shadow-xs">
                 <div>
-                  <h4 className="text-xs font-black text-[#1B3E09] uppercase tracking-wider">
-                    Weight Goal Pace (±500 kcal/lb)
+                  <h4 className="text-sm sm:text-base font-black text-[#1B3E09]">
+                    Activate 5-Day Free Trial on WhatsApp
                   </h4>
-                  <p className="text-[11px] text-[#1B3E09]/70 font-medium">
-                    500 calories per pound of weight change per week desired
+                  <p className="text-xs text-[#1B3E09]/70 font-medium">
+                    Send photos or descriptions of your meals directly to WhatsApp — no manual logging
                   </p>
                 </div>
-                <span className="text-xs font-black text-[#1B3E09] bg-[#EBF3EC] px-2.5 py-1 rounded-lg border border-[#1B3E09]/[0.08]">
-                  {weeklyChangePounds === 0
-                    ? 'Maintain (0 kcal)'
-                    : weeklyChangePounds < 0
-                    ? `${weeklyChangePounds} lb/wk (${weeklyChangePounds * 500} kcal)`
-                    : `+${weeklyChangePounds} lb/wk (+${weeklyChangePounds * 500} kcal)`}
-                </span>
-              </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                {[
-                  { value: -2, label: '-2.0 lbs/wk', sub: '-1000 kcal' },
-                  { value: -1, label: '-1.0 lb/wk', sub: '-500 kcal' },
-                  { value: -0.5, label: '-0.5 lb/wk', sub: '-250 kcal' },
-                  { value: 0, label: 'Maintain', sub: '0 kcal' },
-                  { value: 1, label: '+1.0 lb/wk', sub: '+500 kcal' },
-                ].map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => setWeeklyChangePounds(option.value)}
-                    className={`py-2 px-1.5 rounded-xl border text-center transition-all cursor-pointer ${
-                      weeklyChangePounds === option.value
-                        ? 'bg-[#1B3E09] text-[#EBF3EC] font-black border-[#1B3E09] shadow-xs'
-                        : 'bg-white border-[#1B3E09]/[0.08] text-[#1B3E09] hover:border-[#1B3E09]/30'
-                    }`}
-                  >
-                    <div className="text-xs font-bold">{option.label}</div>
-                    <div
-                      className={`text-[10px] ${
-                        weeklyChangePounds === option.value ? 'text-[#EBF3EC]/80' : 'text-[#1B3E09]/60'
-                      }`}
-                    >
-                      {option.sub}
+                {regStep === 'form' && (
+                  <form onSubmit={handleStartOnPageAuth} className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {/* Name */}
+                      <div className="relative">
+                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-stone-400">
+                          <User className="w-4 h-4" />
+                        </div>
+                        <input
+                          type="text"
+                          value={regName}
+                          onChange={(e) => setRegName(e.target.value)}
+                          placeholder="Your Name (Optional)"
+                          className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#F9FBF9] border border-[#1B3E09]/15 text-[#1B3E09] placeholder-stone-400 text-xs sm:text-sm focus:outline-none focus:border-[#1B3E09]"
+                        />
+                      </div>
+
+                      {/* Phone with Country Selector */}
+                      <div className="flex gap-1.5">
+                        <div className="relative shrink-0">
+                          <select
+                            value={regCountryIso}
+                            onChange={(e) => setRegCountryIso(e.target.value)}
+                            className="h-full pl-2.5 pr-6 py-2.5 rounded-xl bg-[#F9FBF9] border border-[#1B3E09]/15 text-[#1B3E09] text-xs font-bold appearance-none focus:outline-none focus:border-[#1B3E09] cursor-pointer"
+                          >
+                            {COUNTRIES.map((c) => (
+                              <option key={c.iso} value={c.iso}>
+                                {c.flag} {c.dialCode}
+                              </option>
+                            ))}
+                          </select>
+                          <div className="absolute inset-y-0 right-1.5 flex items-center pointer-events-none text-stone-500 text-[10px]">
+                            ▼
+                          </div>
+                        </div>
+
+                        <div className="relative flex-1">
+                          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-stone-400">
+                            <Phone className="w-4 h-4" />
+                          </div>
+                          <input
+                            type="tel"
+                            value={regPhone}
+                            onChange={(e) => setRegPhone(e.target.value)}
+                            placeholder="Mobile Phone Number"
+                            className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#F9FBF9] border border-[#1B3E09]/15 text-[#1B3E09] placeholder-stone-400 text-xs sm:text-sm focus:outline-none focus:border-[#1B3E09]"
+                          />
+                        </div>
+                      </div>
                     </div>
-                  </button>
-                ))}
-              </div>
 
-              {/* Goal Weight with Safe BMI Guardrail */}
-              <div className="pt-2 border-t border-[#1B3E09]/[0.08]">
-                <div className="flex justify-between items-center mb-1.5">
-                  <label className="text-xs font-bold text-[#1B3E09]">
-                    Goal Weight ({unitSystem === 'metric' ? 'kg' : 'lbs'})
-                  </label>
-                  <span className="text-[11px] text-[#1B3E09]/70 font-medium">
-                    Min Safe Limit:{' '}
-                    <span className="text-[#1B3E09] font-black">
-                      {unitSystem === 'metric' ? `${minSafeWeightKg} kg` : `${minSafeWeightLbs} lbs`}
-                    </span>{' '}
-                    (BMI 18.5)
-                  </span>
-                </div>
+                    {regError && (
+                      <div className="p-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs text-left">
+                        {regError}
+                      </div>
+                    )}
 
-                {unitSystem === 'metric' ? (
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={30}
-                    max={250}
-                    value={goalWeightKg || ''}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setGoalWeightKg(v === '' ? ('' as any) : Number(v));
-                    }}
-                    onBlur={() => setGoalWeightKg((prev) => Math.max(30, Math.min(250, Number(prev) || 70)))}
-                    className={`w-full bg-white border rounded-xl px-3.5 py-2 text-[#1B3E09] font-bold text-sm focus:outline-hidden ${
-                      isGoalUnderweight
-                        ? 'border-rose-500 ring-1 ring-rose-500/50'
-                        : 'border-[#1B3E09]/[0.08] focus:border-[#1B3E09]'
-                    }`}
-                  />
-                ) : (
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={70}
-                    max={500}
-                    value={goalWeightLbs || ''}
-                    onFocus={(e) => e.target.select()}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setGoalWeightLbs(v === '' ? ('' as any) : Number(v));
-                    }}
-                    onBlur={() => setGoalWeightLbs((prev) => Math.max(70, Math.min(500, Number(prev) || 155)))}
-                    className={`w-full bg-white border rounded-xl px-3.5 py-2 text-[#1B3E09] font-bold text-sm focus:outline-hidden ${
-                      isGoalUnderweight
-                        ? 'border-rose-500 ring-1 ring-rose-500/50'
-                        : 'border-[#1B3E09]/[0.08] focus:border-[#1B3E09]'
-                    }`}
-                  />
+                    <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
+                      <button
+                        type="submit"
+                        disabled={isGoalUnderweight || regLoading}
+                        className={`w-full sm:flex-1 py-3 px-5 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all ${
+                          isGoalUnderweight || regLoading
+                            ? 'bg-stone-300 text-stone-500 cursor-not-allowed'
+                            : 'bg-[#1B3E09] hover:bg-[#2A5C14] text-white cursor-pointer hover:scale-[1.01]'
+                        }`}
+                      >
+                        {regLoading ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Sending WhatsApp Code...</span>
+                          </>
+                        ) : (
+                          <>
+                            <MessageSquare className="w-4 h-4" />
+                            <span>Start 5-Day Free Trial via WhatsApp</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleApplyToPlan}
+                        className="text-xs text-[#1B3E09]/75 hover:text-[#1B3E09] underline underline-offset-2 py-2 px-3 cursor-pointer"
+                      >
+                        Open Guided Wizard
+                      </button>
+                    </div>
+                  </form>
                 )}
 
-                {/* Safe BMI Guardrail Warning */}
-                {isGoalUnderweight && (
-                  <div className="mt-3 p-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-xs flex items-start gap-2.5">
-                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                    <div>
-                      <strong className="block font-bold">Safety Guardrail: Goal Weight Exceeds Safe Range</strong>
-                      <span className="leading-relaxed">
-                        To protect your metabolic health, Fitbymacro does not allow setting a goal weight below a healthy height-to-weight
-                        ratio (BMI 18.5). Please adjust your goal weight to at least{' '}
-                        <strong>
-                          {unitSystem === 'metric'
-                            ? `${minSafeWeightKg} kg`
-                            : `${minSafeWeightLbs} lbs`}
-                        </strong>
-                        .
-                      </span>
+                {regStep === 'otp' && (
+                  <form onSubmit={handleVerifyOnPageOtp} className="space-y-3">
+                    <div className="text-xs text-[#1B3E09] font-medium">
+                      Verification code sent to <strong>{formatAuthPhoneNumber(regPhone, regCountryIso).fullPhone}</strong>
+                    </div>
+
+                    <div className="relative max-w-xs mx-auto">
+                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-stone-400">
+                        <Lock className="w-4 h-4" />
+                      </div>
+                      <input
+                        type="text"
+                        maxLength={6}
+                        value={regOtp}
+                        onChange={(e) => setRegOtp(e.target.value.replace(/\D/g, ''))}
+                        placeholder="Enter 4-digit code"
+                        className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#F9FBF9] border border-[#1B3E09]/20 text-[#1B3E09] font-mono tracking-widest text-center text-sm font-bold focus:outline-none focus:border-[#1B3E09]"
+                        autoFocus
+                      />
+                    </div>
+
+                    {regError && (
+                      <div className="p-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">
+                        {regError}
+                      </div>
+                    )}
+
+                    <div className="flex gap-2 max-w-xs mx-auto">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRegStep('form');
+                          setRegError(null);
+                        }}
+                        className="px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold cursor-pointer"
+                      >
+                        Back
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={regLoading || !regOtp.trim()}
+                        className="flex-1 py-2 px-4 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        {regLoading ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Verifying...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Check className="w-4 h-4" />
+                            <span>Activate My Plan</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {regStep === 'success' && (
+                  <div className="p-4 rounded-xl bg-[#EBF3EC] border border-[#1B3E09]/20 text-center space-y-1.5">
+                    <div className="w-8 h-8 rounded-full bg-[#1B3E09] text-white flex items-center justify-center mx-auto">
+                      <Check className="w-5 h-5" />
+                    </div>
+                    <div className="text-sm font-black text-[#1B3E09]">5-Day Free Trial Activated!</div>
+                    <div className="text-xs text-[#1B3E09]/80">
+                      Redirecting directly to your personal dashboard...
                     </div>
                   </div>
                 )}
               </div>
-            </div>
-          </div>
 
-          {/* Right Column: Dynamic Results & Clinical Explanation */}
-          <div className="lg:col-span-5 space-y-6">
-            {/* Results Card */}
-            <div className="bg-[#1B3E09] text-white rounded-3xl p-6 sm:p-7 border border-[#1B3E09]/20 shadow-[0_16px_50px_rgba(27,62,9,0.2)] space-y-6 relative">
-              <div className="flex items-center justify-between border-b border-white/10 pb-4">
-                <div className="flex items-center gap-2">
-                  <Flame className="w-5 h-5 text-[#EBF3EC]" />
-                  <span className="text-sm font-bold uppercase tracking-wider text-white">
-                    Your Calculated Bio-Targets
-                  </span>
+              <div className="pt-1 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setActiveStep(2)}
+                  className="px-4 py-2 rounded-xl text-[#1B3E09] hover:bg-white text-xs sm:text-sm font-bold cursor-pointer transition-all"
+                >
+                  ← Edit Activity & Goal
+                </button>
+                <div className="text-[11px] text-[#1B3E09]/60 font-medium">
+                  *Clinical Mifflin-St Jeor formula with safe BMI guardrails.
                 </div>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#142E07] text-[#EBF3EC] border border-[#EBF3EC]/15 font-bold">
-                  Mifflin St. Jeor
-                </span>
-              </div>
-
-              {/* Main Stat: Daily Calorie Goal */}
-              <div className="p-5 rounded-2xl bg-[#142E07] border border-[#EBF3EC]/10 text-center space-y-2 relative overflow-hidden">
-                <div className="text-xs font-semibold text-[#EBF3EC] uppercase tracking-wider">
-                  Target Daily Calorie Intake
-                </div>
-                <div className="text-4xl sm:text-5xl font-black text-white tracking-tight">
-                  {targetCalories.toLocaleString()}
-                  <span className="text-[#EBF3EC] text-lg sm:text-xl font-bold ml-1.5">
-                    kcal/day
-                  </span>
-                </div>
-                <p className="text-xs text-[#EBF3EC]/80">
-                  {dailyAdjustment === 0
-                    ? 'Maintenance calories (energy equilibrium)'
-                    : `${Math.abs(dailyAdjustment)} kcal ${
-                        dailyAdjustment < 0 ? 'deficit' : 'surplus'
-                      } based on desired ${Math.abs(weeklyChangePounds)} lb/week goal`}
-                </p>
-
-                {warning && (
-                  <div className="mt-2 text-[11px] text-amber-300 bg-amber-950/60 p-2 rounded-lg border border-amber-500/30">
-                    {warning}
-                  </div>
-                )}
-              </div>
-
-              {/* Breakdown Grid: BMR, TDEE, BMI */}
-              <div className="grid grid-cols-3 gap-3 text-center">
-                <div className="p-3 rounded-xl bg-[#142E07] border border-white/10">
-                  <span className="text-[10px] uppercase text-[#EBF3EC]/70 block font-medium">
-                    Estimated BMR
-                  </span>
-                  <span className="text-base sm:text-lg font-bold text-white block mt-0.5">
-                    {bmr.toLocaleString()}
-                  </span>
-                  <span className="text-[9px] text-[#EBF3EC]/60">kcal at rest</span>
-                </div>
-
-                <div className="p-3 rounded-xl bg-[#142E07] border border-white/10">
-                  <span className="text-[10px] uppercase text-[#EBF3EC]/70 block font-medium">
-                    TDEE Needs
-                  </span>
-                  <span className="text-base sm:text-lg font-bold text-[#EBF3EC] block mt-0.5">
-                    {tdee.toLocaleString()}
-                  </span>
-                  <span className="text-[9px] text-[#EBF3EC]/60">with activity</span>
-                </div>
-
-                <div className="p-3 rounded-xl bg-[#142E07] border border-white/10">
-                  <span className="text-[10px] uppercase text-[#EBF3EC]/70 block font-medium">
-                    Current BMI
-                  </span>
-                  <span className="text-base sm:text-lg font-bold text-white block mt-0.5">
-                    {currentBmi}
-                  </span>
-                  <span className={`text-[9px] font-bold ${currentBmiCat.colorClass}`}>
-                    {currentBmiCat.label}
-                  </span>
-                </div>
-              </div>
-
-              {/* Action Button: Apply to WhatsApp Onboarding */}
-              <button
-                type="button"
-                id="apply-bmr-to-whatsapp"
-                disabled={isGoalUnderweight}
-                onClick={handleApplyToPlan}
-                className={`w-full py-4 px-6 rounded-2xl font-black flex items-center justify-center gap-2.5 shadow-lg transition-all text-sm ${
-                  isGoalUnderweight
-                    ? 'bg-stone-800 text-stone-500 cursor-not-allowed border border-white/5'
-                    : 'bg-[#EBF3EC] hover:bg-white text-[#1B3E09] hover:scale-[1.01] cursor-pointer border border-[#EBF3EC]/20'
-                }`}
-              >
-                <span>Apply These Targets to WhatsApp Signup</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Educational / Explanatory Blocks */}
-            <div className="space-y-3">
-              {/* Box 1: The Equation */}
-              <div className="p-4 rounded-2xl bg-[#EBF3EC] border border-[#1B3E09]/[0.06] space-y-2 shadow-xs text-[#1B3E09]">
-                <div className="flex items-center gap-2 text-xs font-black text-[#1B3E09]">
-                  <Activity className="w-4 h-4 text-[#1B3E09]" />
-                  <span>The Mifflin St. Jeor Equation*</span>
-                </div>
-                <p className="text-xs text-[#1B3E09]/80 leading-relaxed font-medium">
-                  The equation used to calculate BMR is called the{' '}
-                  <strong className="text-[#1B3E09] font-bold">Mifflin St. Jeor equation*</strong> and it takes
-                  into account your typical activity level during the day to calculate your daily
-                  calorie needs. Depending on your weight goals, we either add or subtract calories
-                  from your daily calorie needs (500 calories per pound of weight change per week
-                  desired).
-                </p>
-              </div>
-
-              {/* Box 2: Safe BMI Guardrail */}
-              <div className="p-4 rounded-2xl bg-[#EBF3EC] border border-[#1B3E09]/[0.06] space-y-2 shadow-xs text-[#1B3E09]">
-                <div className="flex items-center gap-2 text-xs font-black text-[#1B3E09]">
-                  <ShieldCheck className="w-4 h-4 text-[#1B3E09]" />
-                  <span>Safe Weight Goals & BMI Calculator</span>
-                </div>
-                <p className="text-xs text-[#1B3E09]/80 leading-relaxed font-medium">
-                  To help you set safe weight goals during signup, we use a{' '}
-                  <strong className="text-[#1B3E09] font-bold">BMI calculator</strong>. BMI is based on the
-                  ratio of your weight to your height, and we don't allow you to set weight goals below
-                  a certain ratio (minimum healthy BMI of 18.5).
-                </p>
               </div>
             </div>
-          </div>
-        </div>
-
-        {/* Footnote citation */}
-        <div className="mt-12 text-center text-[11px] text-[#1B3E09]/60 font-medium max-w-2xl mx-auto border-t border-[#1B3E09]/[0.06] pt-6">
-          *Mifflin MD, St Jeor ST, Hill JO, Scott BJ, Daugherty SA, Koh YO. A new predictive equation
-          for resting energy expenditure in healthy individuals.{' '}
-          <em className="text-[#1B3E09] font-bold">The American Journal of Clinical Nutrition</em>,
-          1990;51(2):241-247.
+          )}
         </div>
       </div>
     </section>

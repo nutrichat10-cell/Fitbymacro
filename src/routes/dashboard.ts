@@ -45,6 +45,10 @@ export interface DashboardUserPayload {
     goalPace: string;
     joinedDate: string;
     goal?: string | null;
+    connectedPlatform?: 'telegram' | 'whatsapp';
+    telegramChatId?: string | number;
+    status?: 'trial' | 'active' | 'pending_payment' | 'expired' | 'canceled';
+    trialEndsAt?: string | null;
   };
   nutritionTargets: {
     calories: number;
@@ -250,6 +254,12 @@ export async function getDashboardDataFromDb(
     const cleanTodayMeals: MealItem[] = todayMeals.map(({ rawMealTime, ...rest }) => rest);
     const cleanAllMeals: MealItem[] = allMeals.map(({ rawMealTime, ...rest }) => rest);
 
+    const isTelegramUser = Boolean(
+      user.telegram_chat_id ||
+      (user.phone_number && user.phone_number.startsWith('tg_')) ||
+      allMeals.some(m => m.loggedVia && m.loggedVia.startsWith('telegram'))
+    );
+
     // Payload strictly excludes user.token
     const payload: DashboardUserPayload = {
       user: {
@@ -261,6 +271,10 @@ export async function getDashboardDataFromDb(
         goalPace,
         joinedDate,
         goal: profile?.goal || null,
+        connectedPlatform: isTelegramUser ? 'telegram' : 'whatsapp',
+        telegramChatId: user.telegram_chat_id || undefined,
+        status: user.status,
+        trialEndsAt: user.trial_ends_at ? (typeof user.trial_ends_at === 'string' ? user.trial_ends_at : user.trial_ends_at.toISOString()) : null,
       },
       nutritionTargets: {
         calories: dailyGoal,
@@ -310,7 +324,7 @@ export async function getDashboardDataFromDb(
       },
       meals: cleanAllMeals,
       history: historyItems,
-      lastSyncedAt: 'Just now',
+      lastSyncedAt: isTelegramUser ? 'Just now via Telegram' : 'Just now via WhatsApp',
     };
 
     return payload;
@@ -352,7 +366,7 @@ router.get(['/', '/me'], async (req: Request, res: Response) => {
 
   const resolvedUserId = await resolveUserIdFromSessionToken(rawToken);
   if (resolvedUserId) {
-    const userTz = (req.headers['x-timezone'] as string) || (req.query.tz as string) || 'Asia/Jerusalem';
+    const userTz = resolveValidTimezone((req.headers['x-timezone'] as string) || (req.query.tz as string) || undefined, 'UTC');
     const dbDashboard = await getDashboardDataFromDb(resolvedUserId, userTz);
     if (dbDashboard) {
       return res.json({

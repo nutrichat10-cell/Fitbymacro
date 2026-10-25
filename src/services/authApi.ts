@@ -36,6 +36,8 @@ export interface StartAuthResponse {
   deepLinkUrl?: string;
   whatsapp_link?: string;
   telegram_link?: string;
+  isExistingUser?: boolean;
+  registeredName?: string;
 }
 
 export interface VerifyOtpRequest {
@@ -49,6 +51,7 @@ export interface VerifyOtpResponse {
   success: boolean;
   token?: string;
   sessionToken?: string;
+  isExistingUser?: boolean;
   user?: {
     id: string;
     name?: string;
@@ -69,6 +72,8 @@ export interface AuthMeResponse {
     phone?: string;
     email?: string;
     status?: string;
+    trialEndsAt?: string | null;
+    timezone?: string | null;
   };
   error?: string;
   detail?: string;

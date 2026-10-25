@@ -1,126 +1,282 @@
-import React, { useState } from 'react';
-import { Check, ShieldCheck, Zap, Sparkles, HelpCircle, ArrowRight } from 'lucide-react';
-import { PRICING_PLANS } from '../data/content';
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  Check,
+  ShieldCheck,
+  ArrowRight,
+} from 'lucide-react';
+import { ScrollReveal } from './ScrollReveal';
 
 interface PricingProps {
   onOpenFunnel: () => void;
 }
 
 export const Pricing: React.FC<PricingProps> = ({ onOpenFunnel }) => {
-  const [billingCycle, setBillingCycle] = useState<'annual' | 'monthly'>('annual');
+  const sectionRef = useRef<HTMLElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [isInView, setIsInView] = useState<boolean>(false);
+
+  useEffect(() => {
+    // Gentle scroll reveal observer
+    const currentSection = sectionRef.current;
+    if (!currentSection) return;
+
+    if (typeof window !== 'undefined' && !('IntersectionObserver' in window)) {
+      setIsInView(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            setIsInView(true);
+          }
+        });
+      },
+      {
+        threshold: 0.12,
+        rootMargin: '0px 0px -40px 0px',
+      }
+    );
+
+    observer.observe(currentSection);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
 
   return (
-    <section id="pricing" className="py-20 bg-[#F9FBF9] border-b border-[#1B3E09]/[0.06]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section
+      ref={sectionRef}
+      id="pricing"
+      className="py-10 sm:py-14 bg-[#FAF8F5] border-b border-[#1B3E09]/[0.08] relative overflow-hidden selection:bg-[#1B3E09] selection:text-[#FAF8F5]"
+    >
+      {/* Subtle Botanical Ambient Glow */}
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[360px] bg-gradient-to-b from-[#EBF3EC]/60 to-transparent blur-3xl pointer-events-none -z-10" />
+
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
-        <div className="text-center max-w-3xl mx-auto space-y-4 mb-16">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EBF3EC] text-[#1B3E09] text-xs font-bold uppercase tracking-wider border border-[#1B3E09]/[0.06]">
-            <Sparkles className="w-3.5 h-3.5 text-[#1B3E09]" />
-            <span>Simple, Fair Pricing</span>
-          </div>
-          <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-[#1B3E09]">
-            <span>Start Free Today.</span>{' '}
-            <span className="text-[#1B3E09] underline decoration-[#1B3E09]/20">Upgrade When You Love It.</span>
-          </h2>
-          <p className="text-base sm:text-lg text-[#1B3E09]/80 font-medium">
-            5 days free, then only $5/month. No credit card required to start, cancel anytime.
-          </p>
-        </div>
-
-        {/* Pricing Cards Grid */}
-        <div className="max-w-lg mx-auto">
-          {PRICING_PLANS.map((plan) => {
-            return (
-              <div
-                key={plan.id}
-                id={`pricing-card-${plan.id}`}
-                className="rounded-3xl p-7 sm:p-9 pt-9 sm:pt-10 flex flex-col justify-between transition-all relative bg-[#EBF3EC] text-[#1B3E09] shadow-[0_12px_40px_rgba(27,62,9,0.04)] border border-[#1B3E09]/[0.06]"
-              >
-                {/* Badge if present - Single line, non-wrapping, clean centered positioning */}
-                {plan.badge && (
-                  <div className="absolute -top-3.5 sm:-top-4 left-1/2 -translate-x-1/2 z-10 w-max max-w-[95%]">
-                    <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] sm:text-xs font-black tracking-wide uppercase shadow-xs bg-[#1B3E09] text-[#EBF3EC] whitespace-nowrap border border-[#1B3E09]/15">
-                      {plan.badge}
-                    </span>
-                  </div>
-                )}
-
-                <div>
-                  {/* Plan Name & Tagline */}
-                  <div className="mb-4">
-                    <h3 className="text-2xl sm:text-3xl font-black text-[#1B3E09] tracking-tight">{plan.name}</h3>
-                    <p className="text-xs sm:text-sm mt-1 leading-relaxed text-[#1B3E09]/75 font-medium">
-                      {plan.description}
-                    </p>
-                  </div>
-
-                  {/* Price */}
-                  <div className="my-6 flex items-baseline gap-2 border-b pb-6 border-[#1B3E09]/[0.06]">
-                    <span className="text-5xl sm:text-6xl font-black font-mono tracking-tight text-[#1B3E09]">
-                      {plan.price}
-                    </span>
-                    <span className="text-base font-bold text-[#1B3E09]/70">
-                      {plan.period}
-                    </span>
-                    <span className="ml-auto text-xs px-3 py-1 rounded-full bg-[#F9FBF9] text-[#1B3E09] font-extrabold border border-[#1B3E09]/[0.06] whitespace-nowrap shadow-2xs">
-                      5 Days Free First
-                    </span>
-                  </div>
-
-                  <p className="text-xs sm:text-sm font-bold mb-6 text-[#1B3E09]">
-                    {plan.billingNote}
-                  </p>
-
-                  {/* Feature Checklist */}
-                  <div className="space-y-3.5 mb-8">
-                    <span className="text-xs font-black uppercase tracking-wider block text-[#1B3E09]">
-                      What's included:
-                    </span>
-                    {plan.features.map((feat, i) => (
-                      <div key={i} className="flex items-start gap-2.5 text-xs sm:text-sm font-medium">
-                        <Check className="w-4 h-4 shrink-0 mt-0.5 text-[#1B3E09]" />
-                        <span className="text-[#1B3E09]/85">{feat}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Card CTA */}
-                <div>
-                  <button
-                    onClick={onOpenFunnel}
-                    className="w-full py-4 px-6 rounded-2xl font-black text-base flex items-center justify-center gap-2.5 transition-all cursor-pointer bg-[#1B3E09] hover:bg-[#2A5C14] text-[#EBF3EC] hover:text-white shadow-lg shadow-[#1B3E09]/15 active:scale-[0.98] border border-[#1B3E09]/10"
-                  >
-                    <span>{plan.ctaText}</span>
-                    <ArrowRight className="w-5 h-5" />
-                  </button>
-
-                  <div className="mt-3 text-center">
-                    <span className="text-xs font-semibold text-[#1B3E09]/70">
-                      No credit card required upfront • Cancel anytime in 1 click
-                    </span>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Guarantee Banner */}
-        <div className="mt-14 max-w-2xl mx-auto bg-[#EBF3EC] rounded-2xl p-6 border border-[#1B3E09]/[0.08] shadow-[0_4px_24px_rgba(27,62,9,0.03)] flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left">
-          <div className="w-12 h-12 rounded-xl bg-[#1B3E09] flex items-center justify-center text-[#EBF3EC] shrink-0">
-            <ShieldCheck className="w-6 h-6" />
-          </div>
-          <div>
-            <h4 className="font-bold text-[#1B3E09] text-base">
-              100% Risk-Free 5-Day Free Trial
-            </h4>
-            <p className="text-[#1B3E09]/75 text-xs sm:text-sm mt-1">
-              Start testing Fitbymacro right now on WhatsApp without entering any credit card information. 5 days free, then just $5/month. Cancel anytime in 1 click.
+        <ScrollReveal delay={0} distance={18}>
+          <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-10">
+            <h2 className="sr-only">Pricing</h2>
+            {/* CSS Selector 6: Pricing intro text with gentle scroll reveal styling */}
+            <p
+              style={{
+                transitionDelay: isInView ? '100ms' : '0ms',
+              }}
+              className={`text-base sm:text-lg text-[#1B3E09]/80 font-medium max-w-xl mx-auto leading-relaxed transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                isInView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
+              }`}
+            >
+              Experience complete WhatsApp & Telegram nutrition tracking free for 5 days. Continue seamlessly for just $5/month, with zero commitments and 1-tap cancellation.
             </p>
           </div>
+        </ScrollReveal>
+
+        {/* ========================================================= */}
+        {/* SINGLE PLAN CARD (מסלול תוכנית 1) WITH GENTLE SCROLL REVEAL*/}
+        {/* ========================================================= */}
+        <div
+          ref={cardRef}
+          className={`max-w-2xl mx-auto transition-all duration-700 ease-out will-change-[transform,opacity] ${
+            isInView
+              ? 'opacity-100 translate-y-0 scale-100'
+              : 'opacity-0 translate-y-8 scale-[0.98]'
+          }`}
+        >
+          {/* CSS selector 1: Georgia font applied directly, with gentle hover elevation & soft shadow */}
+          <div
+            style={{ fontFamily: 'Georgia, serif' }}
+            className="rounded-[32px] sm:rounded-[36px] bg-gradient-to-b from-white via-white to-[#F9FBF9] border border-[#1B3E09]/15 p-6 sm:p-9 md:p-10 shadow-[0_22px_60px_-15px_rgba(27,62,9,0.08),0_4px_16px_rgba(27,62,9,0.03)] relative overflow-hidden transition-all duration-300 ease-out hover:border-[#1B3E09]/30 hover:shadow-[0_28px_70px_-15px_rgba(27,62,9,0.13)] hover:-translate-y-1"
+          >
+            {/* Subtle decorative leaf accent */}
+            <div className="absolute -top-12 -right-12 w-48 h-48 bg-[#EBF3EC]/40 rounded-full blur-2xl pointer-events-none" />
+
+            {/* Top Bar: Plan Tag & Free Trial Badge */}
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-6 relative z-10">
+              <div className="inline-flex items-center gap-2 bg-[#EBF3EC] px-3.5 py-1.5 rounded-full border border-[#1B3E09]/[0.08] transition-all duration-200 hover:bg-[#EBF3EC]/90 hover:scale-[1.02]">
+                <span className="w-2 h-2 rounded-full bg-[#1B3E09] animate-pulse" />
+                <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-[#1B3E09]">
+                  All-Inclusive Membership
+                </span>
+              </div>
+              <span className="px-3.5 py-1.5 rounded-full text-xs font-black uppercase tracking-wider bg-[#1B3E09] text-[#EBF3EC] shadow-xs transition-all duration-200 hover:bg-[#2A5C14] hover:scale-[1.02] cursor-default">
+                5 Days Free • Zero Risk
+              </span>
+            </div>
+
+            {/* Plan Title & Subtitle */}
+            <div className="relative z-10 mb-6">
+              <h3 className="text-2xl sm:text-3xl font-black text-[#1B3E09] tracking-tight">
+                WhatsApp & Telegram Nutrition Tracking
+              </h3>
+              <p className="text-sm sm:text-base text-[#1B3E09]/75 mt-2 leading-relaxed font-normal">
+                Log meals in seconds via photos, voice messages, or text. Receive immediate calorie, protein, carb, and fat breakdowns straight to your chat.
+              </p>
+            </div>
+
+            {/* 2-Stage Pricing Progression: Visual Connected Flow */}
+            <div className="relative z-10 mb-7 p-4 sm:p-5 rounded-2xl bg-[#FAF8F5] border border-[#1B3E09]/10 shadow-inner">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 relative">
+                {/* Stage 1: 5 Days Free - Gentle scroll entrance + hover/active tactile response */}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={onOpenFunnel}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onOpenFunnel();
+                    }
+                  }}
+                  style={{
+                    transitionDelay: isInView ? '140ms' : '0ms',
+                  }}
+                  className={`p-4 sm:p-5 rounded-xl bg-white border border-[#1B3E09]/10 shadow-2xs flex flex-col justify-between transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer group hover:-translate-y-1 hover:shadow-xl hover:shadow-[#1B3E09]/10 hover:border-[#1B3E09]/30 active:scale-[0.98] active:translate-y-0 ${
+                    isInView
+                      ? 'opacity-100 translate-y-0 scale-100'
+                      : 'opacity-0 translate-y-3.5 scale-[0.98]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-[#1B3E09]/70 group-hover:text-[#1B3E09] transition-colors">
+                      Step 1 · Free Trial
+                    </span>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wide bg-[#EBF3EC] text-[#1B3E09] px-2 py-0.5 rounded-md transition-all duration-300 group-hover:bg-[#1B3E09] group-hover:text-white">
+                      First 5 Days
+                    </span>
+                  </div>
+                  <div className="flex items-baseline gap-2 my-1">
+                    <span className="text-4xl sm:text-5xl font-black font-mono text-[#1B3E09] tracking-tight group-hover:scale-[1.02] transition-transform origin-left">
+                      $0
+                    </span>
+                    <span className="text-xs font-bold text-[#1B3E09]/70 uppercase tracking-wide">
+                      for 5 days
+                    </span>
+                  </div>
+                  <p className="text-[11.5px] text-[#1B3E09]/80 font-semibold mt-1">
+                    ✓ No credit card required upfront
+                  </p>
+                </div>
+
+                {/* Stage 2: Monthly Continuation (CSS selector 1) - Gentle scroll entrance + hover/active tactile response */}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={onOpenFunnel}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onOpenFunnel();
+                    }
+                  }}
+                  style={{
+                    transitionDelay: isInView ? '260ms' : '0ms',
+                  }}
+                  className={`p-4 sm:p-5 rounded-xl bg-[#EBF3EC]/50 border border-[#1B3E09]/15 shadow-2xs flex flex-col justify-between transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer group hover:-translate-y-1 hover:shadow-xl hover:shadow-[#1B3E09]/15 hover:border-[#1B3E09]/40 hover:bg-[#EBF3EC]/85 active:scale-[0.98] active:translate-y-0 ${
+                    isInView
+                      ? 'opacity-100 translate-y-0 scale-100'
+                      : 'opacity-0 translate-y-3.5 scale-[0.98]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-[#1B3E09] group-hover:text-[#2A5C14] transition-colors">
+                      Step 2 · Full Access
+                    </span>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wide bg-[#1B3E09] text-[#EBF3EC] px-2 py-0.5 rounded-md transition-all duration-300 group-hover:scale-105 group-hover:bg-[#2A5C14] shadow-2xs">
+                      Ongoing
+                    </span>
+                  </div>
+                  <div className="flex items-baseline gap-2 my-1">
+                    <span className="text-4xl sm:text-5xl font-black font-mono text-[#1B3E09] tracking-tight group-hover:scale-[1.02] transition-transform origin-left">
+                      $5
+                    </span>
+                    <span className="text-xs font-bold text-[#1B3E09]/70 uppercase tracking-wide">
+                      / month
+                    </span>
+                  </div>
+                  <p className="text-[11.5px] text-[#1B3E09]/80 font-semibold mt-1">
+                    ✓ Cancel anytime in 1 click
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Checklist of Everything Included */}
+            <div className="relative z-10 space-y-2.5 mb-8">
+              <span className="text-xs font-black uppercase tracking-wider text-[#1B3E09] block">
+                WHAT'S INCLUDED:
+              </span>
+              {[
+                { bold: '5 full days', text: 'of unrestricted WhatsApp & Telegram logging' },
+                { bold: 'Instant meal analysis', text: 'via camera photos, voice notes & text' },
+                { bold: 'Personalized BMR & target macros', text: 'customized to your goals' },
+                { bold: 'Daily live budget progress', text: 'and responsive coaching tips' },
+                { bold: 'Seamless continuation for $5/mo', text: 'with 1-click cancellation anytime' },
+                { bold: 'Zero upfront risk', text: '— test everything before paying anything' },
+              ].map((item, i) => (
+                <div
+                  key={i}
+                  style={{
+                    transitionDelay: isInView ? `${300 + i * 50}ms` : '0ms',
+                  }}
+                  className={`flex items-start gap-3 text-sm text-[#1B3E09]/85 p-1 rounded-xl transition-all duration-300 hover:bg-[#EBF3EC]/60 hover:translate-x-1 ${
+                    isInView
+                      ? 'opacity-100 translate-y-0'
+                      : 'opacity-0 translate-y-2'
+                  }`}
+                >
+                  <div className="w-5 h-5 rounded-full bg-[#EBF3EC] flex items-center justify-center shrink-0 mt-0.5 border border-[#1B3E09]/10 shadow-2xs">
+                    <Check className="w-3.5 h-3.5 text-[#1B3E09] stroke-[2.5]" />
+                  </div>
+                  <span className="leading-snug">
+                    <strong className="font-extrabold text-[#1B3E09]">{item.bold}</strong> {item.text}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {/* Call to Action Button - Gentle hover elevation & active press feedback */}
+            <div className="relative z-10">
+              <button
+                type="button"
+                onClick={onOpenFunnel}
+                className="w-full py-4 px-6 rounded-2xl font-black text-base text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white shadow-xl shadow-[#1B3E09]/20 hover:shadow-2xl hover:shadow-[#1B3E09]/30 hover:-translate-y-0.5 active:scale-[0.97] active:translate-y-0 transition-all duration-200 ease-out flex items-center justify-center gap-2.5 cursor-pointer group border border-[#1B3E09]/10 select-none"
+              >
+                <span>Start Your 5-Day Free Trial</span>
+                <ArrowRight className="w-5 h-5 group-hover:translate-x-1.5 transition-transform duration-200 ease-out" />
+              </button>
+              <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-[#1B3E09]/65 font-semibold mt-3">
+                <span className="transition-colors hover:text-[#1B3E09]">✓ 2-Minute Questionnaire</span>
+                <span>•</span>
+                <span className="transition-colors hover:text-[#1B3E09]">✓ Instant WhatsApp Setup</span>
+                <span>•</span>
+                <span className="transition-colors hover:text-[#1B3E09]">✓ No Card Needed</span>
+              </div>
+            </div>
+          </div>
         </div>
+
+        {/* Guarantee Banner at Bottom with scroll reveal and subtle hover */}
+        <ScrollReveal delay={140} distance={20}>
+          <div className="mt-8 sm:mt-10 max-w-2xl mx-auto bg-[#EBF3EC]/60 backdrop-blur-xs rounded-2xl sm:rounded-3xl p-5 sm:p-7 border border-[#1B3E09]/10 shadow-xs flex flex-col sm:flex-row items-center gap-4 sm:gap-5 text-center sm:text-left transition-all duration-300 ease-out hover:border-[#1B3E09]/25 hover:-translate-y-0.5 hover:shadow-md cursor-default">
+            <div className="w-12 h-12 rounded-2xl bg-[#1B3E09] flex items-center justify-center text-[#EBF3EC] shrink-0 shadow-sm transition-transform duration-300 hover:scale-105">
+              <ShieldCheck className="w-6 h-6 stroke-[2]" />
+            </div>
+            <div className="flex-1">
+              <h4 className="font-extrabold text-[#1B3E09] text-base tracking-tight">
+                100% Risk-Free 5-Day Free Trial
+              </h4>
+              <p className="text-[#1B3E09]/75 text-xs sm:text-sm mt-1 leading-relaxed">
+                Start testing Fit by Macro right now on WhatsApp or Telegram without entering any credit card details. Enjoy 5 days completely free, then continue for just $5/month. Cancel anytime in 1 click.
+              </p>
+            </div>
+          </div>
+        </ScrollReveal>
       </div>
     </section>
   );
 };
+
+export default Pricing;

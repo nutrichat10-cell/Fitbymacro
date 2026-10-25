@@ -15,11 +15,8 @@ export const InteractiveWhatsAppDemo: React.FC = () => {
       className="relative mx-auto max-w-[330px] sm:max-w-[360px] w-full select-none"
       id="interactive-whatsapp-phone-container"
     >
-      {/* Soft ambient moss glow */}
-      <div className="absolute -inset-2 bg-[#EBF3EC] rounded-[44px] blur-xl -z-10 pointer-events-none" />
-
       {/* MINIMALISTIC REALISTIC SMARTPHONE FRAME - Thin sleek floating line contour */}
-      <div className="bg-[#FFFFFF] p-2 rounded-[38px] sm:rounded-[42px] shadow-[0_16px_40px_-15px_rgba(27,62,9,0.08)] border border-[#1B3E09]/[0.06] relative">
+      <div className="bg-[#FFFFFF] p-2 pl-[6px] rounded-[38px] sm:rounded-[42px] shadow-[0_16px_40px_-15px_rgba(0,0,0,0.12)] border border-[#1B3E09]/[0.06] relative">
         {/* Sleek Minimalist Screen Container */}
         <div className="bg-[#F9FBF9] rounded-[30px] sm:rounded-[34px] overflow-hidden flex flex-col relative border border-[#1B3E09]/[0.06]">
           
@@ -45,7 +42,7 @@ export const InteractiveWhatsAppDemo: React.FC = () => {
 
               {/* FitByMacro Avatar */}
               <div className="w-7 h-7 rounded-full bg-[#EBF3EC] border border-[#1B3E09]/[0.06] overflow-hidden flex items-center justify-center">
-                <BrandLogo size="xs" showGlow={false} />
+                <BrandLogo size="xs" mode="icon" />
               </div>
 
               {/* Name & Subtitle - No mention of the word AI */}

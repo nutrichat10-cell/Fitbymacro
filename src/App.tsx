@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { Navbar } from './components/Navbar';
 import { OpeningScreen } from './components/OpeningScreen';
 import { Hero } from './components/Hero';
-import { BmrCalculatorSection } from './components/BmrCalculatorSection';
 import { WhatsAppFeatureSection } from './components/WhatsAppFeatureSection';
 import { Pricing } from './components/Pricing';
 import { FaqSection } from './components/FaqSection';
@@ -291,18 +290,16 @@ export function App() {
       <OpeningScreen
         onExplore={handleScrollToMain}
         onOpenFunnel={handleOpenFunnel}
+        onOpenPersonalDashboard={handleOpenLogin}
       />
 
       {/* Main Landing Page Content */}
       <main id="main-website-content" className="flex-1">
-        {/* Section 1: Hero Section */}
-        <Hero onOpenFunnel={handleOpenFunnel} />
-
-        {/* Section 2: Personalized BMR & Calorie Calculator */}
-        <BmrCalculatorSection onOpenFunnel={handleOpenFunnel} />
-
-        {/* Section 3: WhatsApp Nutrition Tracking Feature */}
+        {/* Section 1: How It Works / WhatsApp & Telegram Tracking Feature */}
         <WhatsAppFeatureSection onOpenFunnel={handleOpenFunnel} />
+
+        {/* Section 2: Hero Section */}
+        <Hero onOpenFunnel={handleOpenFunnel} />
 
         {/* Section 4: Transparent Pricing */}
         <Pricing onOpenFunnel={handleOpenFunnel} />

@@ -7,6 +7,8 @@
 }
 
 @theme {
+  --font-miriam: 'Miriam Libre', sans-serif;
+  --font-proxima: 'Proxima Nova', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --color-palette-1: #F9FBF9;
   --color-palette-2: #1B3E09;
   --color-palette-3: #EBF3EC;
@@ -17,6 +19,15 @@
   --color-brand-accent: #1B3E09;
   --color-brand-accent-hover: #295713;
 }
+
+.font-miriam {
+  font-family: 'Miriam Libre', sans-serif;
+}
+
+.font-proxima {
+  font-family: 'Proxima Nova', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
 
 @layer base {
   body {

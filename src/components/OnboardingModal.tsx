@@ -33,13 +33,113 @@ import {
   MIN_SAFE_BMI,
 } from '../utils/nutritionCalculators';
 import { BrandLogo } from './BrandLogo';
-import { startAuth, verifyOtp, setStoredToken, getStoredToken } from '../services/authApi';
+import { SubscriptionCheckoutModal } from './SubscriptionCheckoutModal';
+import { startAuth, verifyOtp, setStoredToken, getStoredToken, getAuthMe } from '../services/authApi';
 import {
   COUNTRIES,
   findCountryByIso,
   formatAuthPhoneNumber,
   detectCountryFromInternationalPhone,
 } from '../data/countries';
+
+export type AccountAccessState = 'loading' | 'active_trial' | 'expired_locked' | 'subscribed' | 'unknown_locked';
+
+interface UserAccountStatusResult {
+  accessState: AccountAccessState;
+  trialDaysRemaining: number | null;
+  trialDayNumber: number | null;
+  trialEndsAt: Date | null;
+  status: string | null;
+}
+
+/**
+ * Verifies the session and account access using the authoritative /api/auth/me response.
+ * A trial is allowed only when the server supplies a valid future trialEndsAt date.
+ */
+async function fetchUserAccountStatus(
+  token: string
+): Promise<UserAccountStatusResult> {
+  try {
+    const authMe = await getAuthMe(token);
+    if (!authMe.success || !authMe.authenticated) {
+      return {
+        accessState: 'unknown_locked',
+        trialDaysRemaining: null,
+        trialDayNumber: null,
+        trialEndsAt: null,
+        status: null,
+      };
+    }
+
+    const userStatus = authMe.user?.status;
+
+    // Active subscription verified by server response.
+    if (userStatus === 'active') {
+      return {
+        accessState: 'subscribed',
+        trialDaysRemaining: null,
+        trialDayNumber: null,
+        trialEndsAt: null,
+        status: 'active',
+      };
+    }
+
+    if (userStatus === 'trial') {
+      const rawTrialEndsAt = authMe.user?.trialEndsAt;
+      const trialEndsAt = rawTrialEndsAt ? new Date(rawTrialEndsAt) : null;
+      const trialEndMs = trialEndsAt?.getTime();
+
+      // Missing or invalid dates cannot establish trial eligibility.
+      if (trialEndMs === undefined || !Number.isFinite(trialEndMs)) {
+        return {
+          accessState: 'unknown_locked',
+          trialDaysRemaining: null,
+          trialDayNumber: null,
+          trialEndsAt: null,
+          status: userStatus,
+        };
+      }
+
+      const remainingMs = trialEndMs - Date.now();
+      if (remainingMs <= 0) {
+        return {
+          accessState: 'expired_locked',
+          trialDaysRemaining: 0,
+          trialDayNumber: 5,
+          trialEndsAt,
+          status: userStatus,
+        };
+      }
+
+      const trialDaysRemaining = Math.ceil(remainingMs / (24 * 60 * 60 * 1000));
+      const trialDayNumber = Math.min(5, Math.max(1, 6 - trialDaysRemaining));
+      return {
+        accessState: 'active_trial',
+        trialDaysRemaining,
+        trialDayNumber,
+        trialEndsAt,
+        status: userStatus,
+      };
+    }
+
+    return {
+      accessState: 'unknown_locked',
+      trialDaysRemaining: null,
+      trialDayNumber: null,
+      trialEndsAt: null,
+      status: userStatus || null,
+    };
+  } catch (err) {
+    console.error('[fetchUserAccountStatus Error]:', err);
+    return {
+      accessState: 'unknown_locked',
+      trialDaysRemaining: null,
+      trialDayNumber: null,
+      trialEndsAt: null,
+      status: null,
+    };
+  }
+}
 
 // Defined range constants
 const AGE_RANGE = { min: 14, max: 100 };
@@ -108,13 +208,17 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [creationStep, setCreationStep] = useState<number>(0);
   // 0 = starting, 1 = create user, 2 = create profile, 3 = create platform connection, 4 = start 5-day trial, 5 = done
 
-  // Step 8: Trial View & Simulation toggle
-  // 'active_trial' | 'expired_subscribed' | 'expired_unsubscribed'
-  const [trialSimulationMode, setTrialSimulationMode] = useState<'active_trial' | 'expired_subscribed' | 'expired_unsubscribed'>('active_trial');
-  const [selectedPaidPlan, setSelectedPaidPlan] = useState<'monthly' | 'annual'>('annual');
+  // Step 8: Real Server Account Access & Trial State
+  const [accountAccessState, setAccountAccessState] = useState<AccountAccessState>('loading');
+  const [realTrialDaysRemaining, setRealTrialDaysRemaining] = useState<number | null>(null);
+  const [realTrialDayNumber, setRealTrialDayNumber] = useState<number | null>(null);
+  const [realTrialEndsAt, setRealTrialEndsAt] = useState<Date | null>(null);
 
   // Generated user token for session/dashboard
   const [userToken, setUserToken] = useState<string>('');
+  const [isExistingAccount, setIsExistingAccount] = useState<boolean>(false);
+  const [authoritativeRegisteredName, setAuthoritativeRegisteredName] = useState<string>('');
+  const [checkoutModalOpen, setCheckoutModalOpen] = useState<boolean>(false);
 
   // Dedicated input refs for instant typing & accessibility
   const ageInputRef = useRef<HTMLInputElement>(null);
@@ -136,7 +240,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         setOtpError('');
         setAuthSuccess(false);
         setCreationStep(0);
-        setTrialSimulationMode('active_trial');
+        setAccountAccessState('loading');
+        setRealTrialDaysRemaining(null);
+        setRealTrialDayNumber(null);
+        setRealTrialEndsAt(null);
 
         if (initialData && typeof initialData === 'object') {
           if (initialData.age && initialData.age >= AGE_RANGE.min && initialData.age <= AGE_RANGE.max) {
@@ -337,6 +444,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         throw new Error('Verification succeeded on backend but no session token was provided.');
       }
 
+      const verifiedAuthoritativeName = data.user?.name || authoritativeRegisteredName || name.trim() || 'Member';
+      setAuthoritativeRegisteredName(verifiedAuthoritativeName);
+      if (data.isExistingUser) {
+        setIsExistingAccount(true);
+      }
+
       setStoredToken(token);
       setUserToken(token);
       setAuthSuccess(true);
@@ -344,6 +457,20 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       // Account verified and confirmed by real backend
       setStep(7);
       setCreationStep(5);
+
+      // Retrieve authoritative account status & trial dates from real server data
+      try {
+        const accountData = await fetchUserAccountStatus(token);
+        setAccountAccessState(accountData.accessState);
+        setRealTrialDaysRemaining(accountData.trialDaysRemaining);
+        setRealTrialDayNumber(accountData.trialDayNumber);
+        setRealTrialEndsAt(accountData.trialEndsAt);
+      } catch (statusErr) {
+        console.error('Failed to verify account status with server:', statusErr);
+        // Never grant access if status cannot be authoritatively determined
+        setAccountAccessState('unknown_locked');
+      }
+
       setTimeout(() => {
         setStep(8);
       }, 700);
@@ -379,6 +506,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         channel,
         country: countryToUse,
       });
+
+      if (data.isExistingUser) {
+        setIsExistingAccount(true);
+        if (data.registeredName) {
+          setAuthoritativeRegisteredName(data.registeredName);
+        }
+      } else {
+        setIsExistingAccount(false);
+      }
 
       const linkToOpen = data.deepLinkUrl || (channel === 'whatsapp' ? data.whatsapp_link : data.telegram_link);
       if (!linkToOpen && channel === 'telegram') {
@@ -426,14 +562,29 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         {/* ========================================================= */}
         {/* TOP BAR: BRAND LOGO + PROGRESS INDICATOR + CLOSE BUTTON   */}
         {/* ========================================================= */}
-        <div className="px-4 sm:px-6 py-3.5 border-b border-[#1B3E09]/[0.08] flex items-center justify-between bg-white shrink-0">
-          <div className="flex items-center gap-2">
-            <BrandLogo size="xs" showGlow={false} />
-            <span className="font-black text-xs sm:text-sm tracking-wider uppercase text-[#1B3E09]">
-              FITBYMACRO
-            </span>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EBF3EC] text-[#1B3E09] border border-[#1B3E09]/10">
-              {step <= 5 ? `Step ${step} of 5` : step === 6 ? 'Authentication' : step === 7 ? 'Creating Account' : '5-Day Trial'}
+        <div className="px-4 sm:px-6 py-3 sm:py-3.5 border-b border-[#1B3E09]/[0.08] flex items-center justify-between gap-3 bg-white shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+            <BrandLogo size="xs" className="shrink-0 flex items-center" />
+            <span
+              className={`inline-flex items-center justify-center font-bold px-2.5 py-0.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] tracking-tight leading-normal shrink-0 whitespace-nowrap border ${
+                accountAccessState === 'expired_locked' || accountAccessState === 'unknown_locked'
+                  ? 'bg-amber-100 text-amber-950 border-amber-300'
+                  : 'bg-[#EBF3EC] text-[#1B3E09] border-[#1B3E09]/10'
+              }`}
+            >
+              {step <= 5
+                ? `Step ${step} of 5`
+                : step === 6
+                ? 'Authentication'
+                : step === 7
+                ? 'Creating Account'
+                : accountAccessState === 'subscribed'
+                ? 'Active Member'
+                : accountAccessState === 'expired_locked' || accountAccessState === 'unknown_locked'
+                ? 'Subscription Required'
+                : realTrialDaysRemaining !== null
+                ? `${realTrialDaysRemaining} Days Left`
+                : 'Account Verified'}
             </span>
           </div>
 
@@ -1320,6 +1471,18 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   )}
                 </button>
 
+                {isExistingAccount && authoritativeRegisteredName && (
+                  <div className="p-3 bg-emerald-50/90 border border-emerald-200 rounded-xl text-xs text-emerald-950 flex items-start gap-2 text-left">
+                    <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                    <div>
+                      <span className="font-bold block">Account Found: {authoritativeRegisteredName}</span>
+                      <span className="text-emerald-900/80 text-[11px]">
+                        This number is already registered. Enter your verification code to access your existing account and dashboard.
+                      </span>
+                    </div>
+                  </div>
+                )}
+
                 {/* Clear instructions */}
                 <div className="bg-[#EBF3EC] rounded-xl p-3 text-xs text-[#1B3E09]/80 space-y-1.5">
                   <div className="font-bold text-[#1B3E09] flex items-center gap-1.5">
@@ -1498,73 +1661,49 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           )}
 
           {/* ========================================================= */}
-          {/* STEP 8: TRIAL STATUS & SERVICE ACCESS                     */}
+          {/* STEP 8: REAL SERVER TRIAL STATUS & SERVICE ACCESS         */}
           {/* ========================================================= */}
           {step === 8 && (
             <div className="space-y-5">
-              {/* Simulation Mode Switcher for Testing/Demonstrating Requirements */}
-              <div className="bg-[#F4F7F4] border border-[#1B3E09]/10 rounded-2xl p-2.5 flex items-center justify-between gap-2 flex-wrap text-xs">
-                <span className="font-bold text-[#1B3E09] text-[11px]">
-                  Trial State:
-                </span>
-                <div className="inline-flex gap-1 bg-white p-1 rounded-xl border border-[#1B3E09]/10">
-                  <button
-                    type="button"
-                    onClick={() => setTrialSimulationMode('active_trial')}
-                    className={`px-2.5 py-1 rounded-lg font-bold text-[11px] cursor-pointer transition-all ${
-                      trialSimulationMode === 'active_trial'
-                        ? 'bg-[#1B3E09] text-white shadow-2xs'
-                        : 'text-[#1B3E09]/60 hover:text-[#1B3E09]'
-                    }`}
-                  >
-                    5-Day Trial Active
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTrialSimulationMode('expired_unsubscribed')}
-                    className={`px-2.5 py-1 rounded-lg font-bold text-[11px] cursor-pointer transition-all ${
-                      trialSimulationMode === 'expired_unsubscribed'
-                        ? 'bg-amber-800 text-white shadow-2xs'
-                        : 'text-[#1B3E09]/60 hover:text-[#1B3E09]'
-                    }`}
-                  >
-                    Trial Expired (Locked)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTrialSimulationMode('expired_subscribed')}
-                    className={`px-2.5 py-1 rounded-lg font-bold text-[11px] cursor-pointer transition-all ${
-                      trialSimulationMode === 'expired_subscribed'
-                        ? 'bg-emerald-800 text-white shadow-2xs'
-                        : 'text-[#1B3E09]/60 hover:text-[#1B3E09]'
-                    }`}
-                  >
-                    Subscribed (Active)
-                  </button>
+              {/* LOADING STATE WHILE VERIFYING REAL SERVER STATUS */}
+              {accountAccessState === 'loading' && (
+                <div className="py-12 text-center space-y-3">
+                  <RefreshCw className="w-8 h-8 text-[#1B3E09] animate-spin mx-auto" />
+                  <p className="text-sm font-bold text-[#1B3E09]">
+                    Verifying your account and trial status with server...
+                  </p>
                 </div>
-              </div>
+              )}
 
-              {/* BRANCH A: ACTIVE 5-DAY TRIAL */}
-              {trialSimulationMode === 'active_trial' && (
+              {/* BRANCH A: ACTIVE TRIAL (DERIVED STRICTLY FROM REAL SERVER DATA) */}
+              {accountAccessState === 'active_trial' && (
                 <div className="space-y-4 animate-fade-in">
                   <div className="bg-[#EBF3EC] border border-[#1B3E09]/15 rounded-3xl p-5 text-center space-y-2 relative overflow-hidden">
                     <span className="inline-block px-3 py-1 rounded-full bg-[#1B3E09] text-white text-[11px] font-black uppercase tracking-wider mb-1">
-                      🎉 5-Day Free Trial Active
+                      {isExistingAccount ? '✓ Account Connected' : '🎉 5-Day Free Trial Active'}
                     </span>
                     <h3 className="text-xl sm:text-2xl font-black text-[#1B3E09]">
-                      Welcome, {name.trim() || 'Member'}!
+                      {isExistingAccount
+                        ? `Welcome back, ${authoritativeRegisteredName}!`
+                        : `Welcome, ${authoritativeRegisteredName || name.trim() || 'Member'}!`}
                     </h3>
                     <p className="text-xs sm:text-sm text-[#1B3E09]/75 max-w-md mx-auto">
-                      Your trial is officially underway. Start snapping food photos and tracking nutrition directly on{' '}
-                      <span className="font-bold underline">{servicePlatform === 'whatsapp' ? 'WhatsApp' : 'Telegram'}</span>.
+                      {isExistingAccount
+                        ? 'We found your existing account and verified your session. Your profile, trial dates, and meal history are safely preserved.'
+                        : (
+                          <>
+                            Your trial is officially underway. Start snapping food photos and tracking nutrition directly on{' '}
+                            <span className="font-bold underline">{servicePlatform === 'whatsapp' ? 'WhatsApp' : 'Telegram'}</span>.
+                          </>
+                        )}
                     </p>
 
-                    {/* Trial Days Counter */}
+                    {/* Real Server Trial Days Counter */}
                     <div className="pt-3 pb-1 flex items-center justify-center gap-2">
                       <div className="bg-white px-4 py-2 rounded-2xl border border-[#1B3E09]/10 shadow-xs flex items-center gap-2">
                         <Clock className="w-4 h-4 text-[#1B3E09]" />
                         <span className="font-black text-sm text-[#1B3E09]">
-                          Day 1 of 5 (5 Days Remaining)
+                          {`Day ${realTrialDayNumber ?? 1} of 5 (${realTrialDaysRemaining ?? 5} Day${realTrialDaysRemaining === 1 ? '' : 's'} Remaining)`}
                         </span>
                       </div>
                     </div>
@@ -1637,72 +1776,92 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               )}
 
               {/* BRANCH B: TRIAL EXPIRED WITHOUT SUBSCRIPTION → ACCESS LOCKED + PLAN SELECTION */}
-              {trialSimulationMode === 'expired_unsubscribed' && (
+              {(accountAccessState === 'expired_locked' || accountAccessState === 'unknown_locked') && (
                 <div className="space-y-4 animate-fade-in">
                   <div className="bg-amber-50 border border-amber-200 rounded-3xl p-5 text-center space-y-2">
                     <div className="w-10 h-10 mx-auto rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center">
                       <Lock className="w-5 h-5" />
                     </div>
                     <span className="inline-block px-3 py-1 rounded-full bg-amber-800 text-white text-[11px] font-black uppercase tracking-wider">
-                      Access Locked • Trial Finished
+                      {accountAccessState === 'unknown_locked'
+                        ? 'Access Locked • Verification Required'
+                        : 'Access Locked • Trial Finished'}
                     </span>
                     <h3 className="text-xl font-black text-amber-950">
-                      Your 5-Day Free Trial Has Ended
+                      {accountAccessState === 'unknown_locked'
+                        ? 'Account Status Verification'
+                        : 'Your 5-Day Free Trial Has Ended'}
                     </h3>
                     <p className="text-xs text-amber-900/80 max-w-sm mx-auto">
-                      Choose a subscription plan below to unlock your active service, coach chats, and AI nutrition logging.
+                      {accountAccessState === 'unknown_locked'
+                        ? 'We could not verify an active trial or subscription for this account. Please select a subscription plan to access full service.'
+                        : 'Choose a subscription plan below to unlock your active service, coach chats, and AI nutrition logging.'}
                     </p>
                   </div>
 
-                  {/* Plan Selection Screen */}
-                  <div className="space-y-2.5">
-                    <div className="grid grid-cols-2 gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedPaidPlan('monthly')}
-                        className={`p-3.5 rounded-2xl border text-left cursor-pointer transition-all ${
-                          selectedPaidPlan === 'monthly'
-                            ? 'bg-[#1B3E09] text-white border-[#1B3E09] shadow-sm'
-                            : 'bg-white text-[#1B3E09] border-[#1B3E09]/10 hover:bg-[#EBF3EC]'
-                        }`}
-                      >
-                        <span className="text-[10px] font-bold uppercase tracking-wider block opacity-75">Monthly</span>
-                        <div className="text-lg font-black font-mono mt-0.5">$19 <span className="text-xs font-normal">/ mo</span></div>
-                        <span className="text-[10px] opacity-80 block mt-1">Billed monthly, cancel anytime</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setSelectedPaidPlan('annual')}
-                        className={`p-3.5 rounded-2xl border text-left cursor-pointer transition-all relative ${
-                          selectedPaidPlan === 'annual'
-                            ? 'bg-[#1B3E09] text-white border-[#1B3E09] shadow-sm'
-                            : 'bg-white text-[#1B3E09] border-[#1B3E09]/10 hover:bg-[#EBF3EC]'
-                        }`}
-                      >
-                        <span className="absolute top-2 right-2 text-[9px] font-black bg-emerald-400 text-[#1B3E09] px-1.5 py-0.5 rounded-md">
-                          Save 35%
+                  {/* Plan Selection Screen: Single $5/month subscription */}
+                  <div className="space-y-3">
+                    <div className="p-4 sm:p-5 rounded-2xl bg-white border-2 border-[#1B3E09]/15 shadow-xs relative overflow-hidden">
+                      <div className="flex items-start justify-between gap-3 mb-2">
+                        <div>
+                          <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-[#1B3E09]/70 block">
+                            Full Membership
+                          </span>
+                          <h4 className="text-base sm:text-lg font-black text-[#1B3E09] tracking-tight">
+                            WhatsApp & Telegram Nutrition Tracking
+                          </h4>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-[#1B3E09] text-[#EBF3EC] shrink-0">
+                          Active Plan
                         </span>
-                        <span className="text-[10px] font-bold uppercase tracking-wider block opacity-75">Annual VIP</span>
-                        <div className="text-lg font-black font-mono mt-0.5">$149 <span className="text-xs font-normal">/ yr</span></div>
-                        <span className="text-[10px] opacity-80 block mt-1">Equivalent to $12.40/month</span>
-                      </button>
+                      </div>
+
+                      {/* Price Display */}
+                      <div className="flex items-baseline gap-2 my-2.5 pt-1.5 border-t border-[#1B3E09]/10">
+                        <span className="text-3xl sm:text-4xl font-black font-mono text-[#1B3E09] tracking-tight">
+                          $5
+                        </span>
+                        <span className="text-xs sm:text-sm font-bold text-[#1B3E09]/70 uppercase tracking-wide">
+                          / month
+                        </span>
+                      </div>
+
+                      {/* Required statement */}
+                      <p className="text-xs font-semibold text-[#1B3E09]/85 leading-relaxed bg-[#EBF3EC]/60 px-3 py-2 rounded-xl border border-[#1B3E09]/10">
+                        Billed automatically every month until you cancel.
+                      </p>
+
+                      {/* Quick benefits */}
+                      <div className="space-y-1.5 mt-3 pt-3 border-t border-[#1B3E09]/10 text-xs text-[#1B3E09]/80 font-medium">
+                        <div className="flex items-center gap-2">
+                          <Check className="w-3.5 h-3.5 text-[#1B3E09] shrink-0 stroke-[2.5]" />
+                          <span>Instant food logging via photo, audio, and text</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Check className="w-3.5 h-3.5 text-[#1B3E09] shrink-0 stroke-[2.5]" />
+                          <span>Personalized BMR & live daily macro budgeting</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Check className="w-3.5 h-3.5 text-[#1B3E09] shrink-0 stroke-[2.5]" />
+                          <span>Cancel anytime in 1 tap with zero cancellation fees</span>
+                        </div>
+                      </div>
                     </div>
 
                     <button
                       type="button"
-                      onClick={() => setTrialSimulationMode('expired_subscribed')}
-                      className="w-full py-3.5 px-4 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-black text-sm flex items-center justify-center gap-2 cursor-pointer shadow-md active:scale-98 transition-all"
+                      onClick={() => setCheckoutModalOpen(true)}
+                      className="w-full py-3.5 px-4 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-black text-sm sm:text-base flex items-center justify-center gap-2 cursor-pointer shadow-md active:scale-98 transition-all"
                     >
-                      <CreditCard className="w-4 h-4" />
-                      <span>Subscribe & Unlock Instant Access</span>
+                      <CreditCard className="w-4 h-4 shrink-0" />
+                      <span>Subscribe for $5/month</span>
                     </button>
                   </div>
                 </div>
               )}
 
               {/* BRANCH C: TRIAL FINISHED WITH SUBSCRIPTION → ACTIVE SERVICE */}
-              {trialSimulationMode === 'expired_subscribed' && (
+              {accountAccessState === 'subscribed' && (
                 <div className="space-y-4 animate-fade-in">
                   <div className="bg-emerald-50 border border-emerald-200 rounded-3xl p-5 text-center space-y-2">
                     <div className="w-10 h-10 mx-auto rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center">
@@ -1799,6 +1958,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           </div>
         )}
       </div>
+
+      {/* Real Subscription Checkout Modal */}
+      <SubscriptionCheckoutModal
+        isOpen={checkoutModalOpen}
+        onClose={() => setCheckoutModalOpen(false)}
+        userPhone={phoneNumber ? `${phoneCountryCode}${phoneNumber}` : undefined}
+        userName={name || undefined}
+        userToken={userToken || getStoredToken() || undefined}
+      />
     </div>
   );
 };

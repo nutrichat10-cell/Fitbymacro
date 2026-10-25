@@ -22,8 +22,10 @@ import {
   Lock,
   Send,
   Target,
+  CreditCard,
 } from 'lucide-react';
 import BrandLogo from './BrandLogo';
+import { SubscriptionCheckoutModal } from './SubscriptionCheckoutModal';
 import {
   buildApiUrl,
   getStoredToken,
@@ -56,7 +58,7 @@ export interface MealItem {
   protein: number;
   carbs: number;
   fat: number;
-  loggedVia: 'whatsapp_photo' | 'whatsapp_text' | 'whatsapp_voice';
+  loggedVia: 'whatsapp_photo' | 'whatsapp_text' | 'whatsapp_voice' | 'telegram_photo' | 'telegram_text' | 'telegram_voice' | string;
   description?: string;
   photoUrl?: string;
 }
@@ -88,6 +90,10 @@ export interface UserDashboardData {
     goalPace?: string;
     joinedDate?: string;
     goal?: string | null;
+    connectedPlatform?: 'telegram' | 'whatsapp';
+    telegramChatId?: string | number;
+    status?: 'trial' | 'active' | 'pending_payment' | 'expired' | 'canceled';
+    trialEndsAt?: string | null;
   };
   nutritionTargets: {
     calories: number;
@@ -249,6 +255,9 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
 
   // OTP inputs ref for autofocus
   const otpInputRef = useRef<HTMLInputElement>(null);
+
+  // Subscription checkout modal state
+  const [checkoutModalOpen, setCheckoutModalOpen] = useState<boolean>(false);
 
   // -----------------------------------------------------------------------
   // 1. FETCH AUTHENTICATED USER DATA FROM BACKEND WITH BEARER TOKEN
@@ -540,9 +549,8 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
             <ArrowLeft className="w-4 h-4" />
             <span>Back to site</span>
           </button>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center">
             <BrandLogo size="xs" />
-            <span className="text-sm font-black text-[#1B3E09] tracking-tight">Fitbymacro</span>
           </div>
         </header>
 
@@ -665,9 +673,8 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
             <ArrowLeft className="w-4 h-4" />
             <span>Change phone</span>
           </button>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center">
             <BrandLogo size="xs" />
-            <span className="text-sm font-black text-[#1B3E09] tracking-tight">Fitbymacro</span>
           </div>
         </header>
 
@@ -833,31 +840,53 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
 
   // Nutrition plan handling: read authenticated server-backed user goal
   // Supports confirmed plan types: 'weight_loss' | 'lose_weight', 'muscle_gain' | 'build_muscle', 'maintenance' | 'maintain'
-  // If absent or unavailable, subtle fallback "Plan not set" is shown rather than guessing or inferring.
+  // If absent or unavailable, "Plan not set" is shown cleanly without duplicating labels.
   const rawPlan = user?.goal;
 
   const formatNutritionPlan = (val?: string | null): string | null => {
     if (!val || typeof val !== 'string') return null;
     const normalized = val.trim().toLowerCase().replace(/[-_]/g, ' ');
-    if (normalized === 'weight loss' || normalized === 'lose weight') {
+    if (normalized.includes('lose') || normalized.includes('loss') || normalized.includes('deficit')) {
       return 'Weight Loss';
     }
-    if (normalized === 'muscle gain' || normalized === 'build muscle') {
+    if (normalized.includes('gain') || normalized.includes('muscle') || normalized.includes('bulk')) {
       return 'Muscle Gain';
     }
-    if (normalized === 'maintenance' || normalized === 'maintain' || normalized === 'weight maintenance') {
+    if (normalized.includes('maintain') || normalized.includes('maintenance')) {
       return 'Weight Maintenance';
     }
-    if (['weight loss', 'muscle gain', 'maintenance', 'weight maintenance'].includes(normalized)) {
-      return val
-        .split(' ')
-        .map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-        .join(' ');
+    const words = normalized.split(/\s+/).filter(Boolean);
+    if (words.length > 0 && !normalized.includes('not set')) {
+      return words.map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
     }
     return null;
   };
 
   const userPlan = formatNutritionPlan(rawPlan);
+
+  // Platform connection detection: Telegram vs WhatsApp based on user/session data
+  const isTelegramConnected = Boolean(
+    (user as any)?.connectedPlatform === 'telegram' ||
+    (user as any)?.telegramChatId ||
+    (user?.phoneNumber && user.phoneNumber.startsWith('tg_')) ||
+    dashboardData.meals?.some(m => m.loggedVia?.startsWith('telegram')) ||
+    dashboardData.lastSyncedAt?.toLowerCase().includes('telegram')
+  );
+
+  // Authoritative Subscription and 5-Day Free Trial Verification
+  const userStatus = (user as any)?.status;
+  const trialEndsAtStr = (user as any)?.trialEndsAt;
+  const isSubscribed = userStatus === 'active';
+  const isTrialActive = Boolean(
+    userStatus === 'trial' &&
+    trialEndsAtStr &&
+    new Date(trialEndsAtStr).getTime() > Date.now()
+  );
+  const isTrialExpiredAndUnsubscribed = Boolean(
+    dashboardData &&
+    !isSubscribed &&
+    (!isTrialActive || userStatus === 'expired' || userStatus === 'pending_payment' || userStatus === 'canceled')
+  );
 
   // Explicit nutrition target handling:
   // Server returns targets in dashboardData.nutritionTargets or dashboardData.summary.
@@ -900,22 +929,19 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
       {/* ========================================================= */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#1B3E09]/[0.08] px-4 sm:px-6 py-2.5">
         <div className="max-w-5xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={onBackToLanding}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1B3E09]/70 hover:text-[#1B3E09] transition-colors cursor-pointer min-h-[44px] min-w-[44px]"
-              title="Return to public site"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span className="hidden sm:inline">Landing Page</span>
-            </button>
-            <div className="h-4 w-px bg-[#1B3E09]/15 hidden sm:block" />
-            <div className="flex items-center gap-2">
-              <BrandLogo size="xs" />
-              <span className="text-base font-black tracking-tight text-[#1B3E09]">Fitbymacro</span>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof window !== 'undefined') {
+                window.history.pushState({}, '', '/');
+              }
+              onBackToLanding();
+            }}
+            className="flex items-center cursor-pointer hover:opacity-85 transition-opacity focus:outline-hidden"
+            title="Navigate to Fit by Macro Home"
+          >
+            <BrandLogo size="xs" />
+          </button>
 
           <div className="flex items-center gap-2">
             <button
@@ -944,7 +970,11 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-5xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+      <main
+        className={`flex-1 max-w-5xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6 transition-all duration-300 ${
+          isTrialExpiredAndUnsubscribed ? 'filter blur-sm pointer-events-none select-none opacity-40' : ''
+        }`}
+      >
         {/* ========================================================= */}
         {/* HEADER: PERSONAL GREETING (Strictly adheres to brief)      */}
         {/* "Good to see you, {user.firstName}"                       */}
@@ -968,16 +998,24 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
               {/* Authenticated Nutrition Plan */}
               <div className="flex items-center gap-2 bg-[#F9FBF9] border border-[#1B3E09]/10 px-3.5 py-2 rounded-2xl text-xs font-bold text-[#1B3E09]">
                 <Target className="w-3.5 h-3.5 text-[#1B3E09]/60 shrink-0" />
-                <span className="text-[#1B3E09]/60 font-semibold">Plan:</span>
-                <span className={userPlan ? 'text-[#1B3E09]' : 'text-[#1B3E09]/50 font-normal italic'}>
-                  {userPlan || 'Plan not set'}
-                </span>
+                {userPlan ? (
+                  <>
+                    <span className="text-[#1B3E09]/60 font-semibold">Plan:</span>
+                    <span className="text-[#1B3E09]">{userPlan}</span>
+                  </>
+                ) : (
+                  <span className="text-[#1B3E09]/60 font-medium">Plan not set</span>
+                )}
               </div>
 
-              {/* WhatsApp Sync Indicator */}
+              {/* Connected Platform Sync Indicator */}
               <div className="flex items-center gap-2.5 bg-[#F9FBF9] border border-[#1B3E09]/10 px-3.5 py-2 rounded-2xl text-xs font-bold text-[#1B3E09]">
-                <div className="w-2 h-2 rounded-full bg-[#25D366] animate-pulse" />
-                <span>Synced via WhatsApp</span>
+                <div
+                  className={`w-2 h-2 rounded-full animate-pulse ${
+                    isTelegramConnected ? 'bg-[#0088cc]' : 'bg-[#25D366]'
+                  }`}
+                />
+                <span>{isTelegramConnected ? 'Synced via Telegram' : 'Synced via WhatsApp'}</span>
               </div>
             </div>
           </div>
@@ -999,8 +1037,8 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                   <span className="text-[11px] text-[#1B3E09]/60 font-medium">Daily energy budget</span>
                 </div>
               </div>
-              <span className="px-2.5 py-1 rounded-full bg-[#EBF3EC] text-[#1B3E09] text-[11px] font-black tracking-wide">
-                {hasCalorieTarget ? `${caloriesPercent}%` : 'No Target'}
+              <span className="px-2.5 py-1 rounded-full bg-[#EBF3EC] text-[#1B3E09] text-[11px] font-bold tracking-wide">
+                {hasCalorieTarget ? `${caloriesPercent}%` : 'No Target Set'}
               </span>
             </div>
 
@@ -1015,10 +1053,10 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                 trackColor="#EBF3EC"
               >
                 <span className="text-3xl font-black text-[#1B3E09] tracking-tight leading-none">
-                  {hasCalorieTarget ? caloriesRemaining.toLocaleString() : '—'}
+                  {hasCalorieTarget ? caloriesRemaining.toLocaleString() : caloriesConsumed.toLocaleString()}
                 </span>
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#1B3E09]/60 mt-1">
-                  {hasCalorieTarget ? 'kcal remaining' : 'No target set'}
+                  {hasCalorieTarget ? 'kcal remaining' : 'kcal logged'}
                 </span>
               </CircularProgressRing>
 
@@ -1036,19 +1074,19 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
 
                 <div>
                   <span className="text-[11px] font-bold uppercase tracking-wider text-[#1B3E09]/60 block">
-                    Daily Goal (Target)
+                    Daily Goal
                   </span>
                   <div className="text-base font-bold text-[#1B3E09]/80 font-mono">
-                    {hasCalorieTarget ? `${caloriesTarget.toLocaleString()} kcal` : 'Not configured'}
+                    {hasCalorieTarget ? `${caloriesTarget.toLocaleString()} kcal` : 'No target set'}
                   </div>
                 </div>
 
-                <div className="inline-block px-3 py-1 rounded-xl bg-[#EBF3EC] text-[11px] font-black text-[#1B3E09]">
+                <div className="inline-block px-3 py-1.5 rounded-xl bg-[#EBF3EC] text-[11px] font-bold text-[#1B3E09]">
                   {!hasCalorieTarget
-                    ? 'No daily calorie target set'
+                    ? (caloriesConsumed > 0 ? `${caloriesConsumed.toLocaleString()} kcal logged today` : 'No daily calorie target configured')
                     : caloriesRemaining > 0
-                    ? `${caloriesRemaining.toLocaleString()} kcal left for dinner/snack`
-                    : 'Calorie target reached!'}
+                    ? `${caloriesRemaining.toLocaleString()} kcal left for today`
+                    : 'Daily calorie target reached!'}
                 </div>
               </div>
             </div>
@@ -1064,7 +1102,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                   </div>
                   <div>
                     <h2 className="text-base font-black text-[#1B3E09]">Macro Targets</h2>
-                    <span className="text-[11px] text-[#1B3E09]/60 font-medium">Protein, Carbs & Fat breakdown</span>
+                    <span className="text-[11px] text-[#1B3E09]/60 font-medium">Protein, Carbs & Fats breakdown</span>
                   </div>
                 </div>
               </div>
@@ -1084,11 +1122,17 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                     <span className="text-xs font-black text-[#1B3E09]">{proteinConsumed}g</span>
                   </CircularProgressRing>
                   <span className="text-xs font-black text-[#1B3E09] mt-2 block">Protein</span>
-                  <span className="text-[10px] text-[#1B3E09]/60 font-medium font-mono">
-                    {proteinConsumed} / {hasProteinTarget ? `${proteinTarget}g` : '—'}
+                  <span className="text-[10px] text-[#1B3E09]/70 font-semibold font-mono">
+                    {proteinConsumed}g {hasProteinTarget ? `/ ${proteinTarget}g` : ''}
                   </span>
-                  <span className="text-[9px] font-bold text-emerald-800 bg-emerald-100/70 px-1.5 py-0.5 rounded-md mt-1">
-                    {hasProteinTarget ? `${proteinRemaining}g left` : 'No target'}
+                  <span
+                    className={`text-[9px] font-bold px-2 py-0.5 rounded-md mt-1.5 inline-block ${
+                      hasProteinTarget
+                        ? 'text-emerald-800 bg-emerald-100/80 border border-emerald-200/50'
+                        : 'text-[#1B3E09]/50 bg-[#1B3E09]/[0.05] border border-[#1B3E09]/10'
+                    }`}
+                  >
+                    {hasProteinTarget ? `${proteinRemaining}g left` : 'No Target'}
                   </span>
                 </div>
 
@@ -1099,38 +1143,50 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                     target={carbsTarget}
                     size={84}
                     strokeWidth={8}
-                    strokeColor="#8A6500"
-                    trackColor="#FFF4D6"
+                    strokeColor="#D97706"
+                    trackColor="#FEF3C7"
                   >
-                    <span className="text-xs font-black text-[#8A6500]">{carbsConsumed}g</span>
+                    <span className="text-xs font-black text-[#D97706]">{carbsConsumed}g</span>
                   </CircularProgressRing>
                   <span className="text-xs font-black text-[#1B3E09] mt-2 block">Carbs</span>
-                  <span className="text-[10px] text-[#1B3E09]/60 font-medium font-mono">
-                    {carbsConsumed} / {hasCarbsTarget ? `${carbsTarget}g` : '—'}
+                  <span className="text-[10px] text-[#1B3E09]/70 font-semibold font-mono">
+                    {carbsConsumed}g {hasCarbsTarget ? `/ ${carbsTarget}g` : ''}
                   </span>
-                  <span className="text-[9px] font-bold text-amber-900 bg-amber-100/70 px-1.5 py-0.5 rounded-md mt-1">
-                    {hasCarbsTarget ? `${carbsRemaining}g left` : 'No target'}
+                  <span
+                    className={`text-[9px] font-bold px-2 py-0.5 rounded-md mt-1.5 inline-block ${
+                      hasCarbsTarget
+                        ? 'text-amber-800 bg-amber-100/80 border border-amber-200/50'
+                        : 'text-[#1B3E09]/50 bg-[#1B3E09]/[0.05] border border-[#1B3E09]/10'
+                    }`}
+                  >
+                    {hasCarbsTarget ? `${carbsRemaining}g left` : 'No Target'}
                   </span>
                 </div>
 
-                {/* Fat Ring */}
+                {/* Fats Ring */}
                 <div className="flex flex-col items-center text-center p-3 rounded-2xl bg-[#F9FBF9] border border-[#1B3E09]/[0.06]">
                   <CircularProgressRing
                     value={fatConsumed}
                     target={fatTarget}
                     size={84}
                     strokeWidth={8}
-                    strokeColor="#1F4E5B"
-                    trackColor="#E1F1F5"
+                    strokeColor="#0284C7"
+                    trackColor="#E0F2FE"
                   >
-                    <span className="text-xs font-black text-[#1F4E5B]">{fatConsumed}g</span>
+                    <span className="text-xs font-black text-[#0284C7]">{fatConsumed}g</span>
                   </CircularProgressRing>
-                  <span className="text-xs font-black text-[#1B3E09] mt-2 block">Fat</span>
-                  <span className="text-[10px] text-[#1B3E09]/60 font-medium font-mono">
-                    {fatConsumed} / {hasFatTarget ? `${fatTarget}g` : '—'}
+                  <span className="text-xs font-black text-[#1B3E09] mt-2 block">Fats</span>
+                  <span className="text-[10px] text-[#1B3E09]/70 font-semibold font-mono">
+                    {fatConsumed}g {hasFatTarget ? `/ ${fatTarget}g` : ''}
                   </span>
-                  <span className="text-[9px] font-bold text-cyan-950 bg-cyan-100/70 px-1.5 py-0.5 rounded-md mt-1">
-                    {hasFatTarget ? `${fatRemaining}g left` : 'No target'}
+                  <span
+                    className={`text-[9px] font-bold px-2 py-0.5 rounded-md mt-1.5 inline-block ${
+                      hasFatTarget
+                        ? 'text-sky-800 bg-sky-100/80 border border-sky-200/50'
+                        : 'text-[#1B3E09]/50 bg-[#1B3E09]/[0.05] border border-[#1B3E09]/10'
+                    }`}
+                  >
+                    {hasFatTarget ? `${fatRemaining}g left` : 'No Target'}
                   </span>
                 </div>
               </div>
@@ -1148,21 +1204,16 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
         <section className="bg-white border border-[#1B3E09]/[0.08] rounded-3xl p-6 sm:p-7 shadow-[0_4px_20px_rgba(27,62,9,0.04)] space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#1B3E09]/[0.08] pb-4">
             <div>
-              <h2 className="text-lg font-black text-[#1B3E09] tracking-tight">Today's Logged Meals</h2>
+              <h2 className="text-lg font-black text-[#1B3E09] tracking-tight">
+                Today's Logged Meals{' '}
+                <span className="text-xs font-semibold text-[#1B3E09]/50 font-mono">
+                  ({new Intl.DateTimeFormat('en-US', { timeZone: getUserBrowserTimezone(), weekday: 'short', month: 'short', day: 'numeric' }).format(new Date())})
+                </span>
+              </h2>
               <p className="text-xs text-[#1B3E09]/70">
-                Meals and snacks automatically analyzed from your WhatsApp photos and voice messages.
+                Meals and snacks automatically analyzed from your {isTelegramConnected ? 'Telegram' : 'WhatsApp'} photos and voice messages.
               </p>
             </div>
-
-            {/* Simulate WhatsApp Meal Button */}
-            <button
-              type="button"
-              onClick={() => setMealModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-bold text-xs cursor-pointer transition-all active:scale-95 shadow-xs shrink-0 min-h-[44px]"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Simulate WhatsApp Log</span>
-            </button>
           </div>
 
           {/* Meals List OR Empty State */}
@@ -1181,7 +1232,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                       <h3 className="text-sm font-bold text-[#1B3E09]">{meal.name}</h3>
                       <span className="text-xs text-[#1B3E09]/50 font-medium flex items-center gap-1">
                         <Clock className="w-3 h-3" />
-                        {formatMealTimestamp(meal.time)}
+                        {formatMealTimestamp(meal.time, getUserBrowserTimezone())}
                       </span>
                     </div>
                     {meal.description && (
@@ -1205,22 +1256,37 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                           <MessageSquare className="w-3 h-3" /> WhatsApp Chat
                         </span>
                       )}
+                      {meal.loggedVia === 'telegram_photo' && (
+                        <span className="inline-flex items-center gap-1 text-[#0088cc] font-medium">
+                          <Camera className="w-3 h-3" /> Telegram Photo Verified
+                        </span>
+                      )}
+                      {meal.loggedVia === 'telegram_voice' && (
+                        <span className="inline-flex items-center gap-1 text-[#0088cc] font-medium">
+                          <Mic className="w-3 h-3" /> Telegram Voice Note
+                        </span>
+                      )}
+                      {meal.loggedVia === 'telegram_text' && (
+                        <span className="inline-flex items-center gap-1 text-[#0088cc] font-medium">
+                          <MessageSquare className="w-3 h-3" /> Telegram Chat
+                        </span>
+                      )}
                     </div>
                   </div>
 
                   {/* Meal Macro Pills */}
-                  <div className="flex items-center gap-2 self-start sm:self-auto shrink-0 font-mono text-xs">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 self-start sm:self-auto shrink-0 font-mono text-xs">
                     <span className="px-2.5 py-1 rounded-xl bg-white border border-[#1B3E09]/10 font-bold text-[#1B3E09]">
                       {meal.calories} kcal
                     </span>
-                    <span className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-100 text-[11px] font-bold">
-                      P: {meal.protein}g
+                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200/80 text-[11px] font-bold">
+                      Protein {meal.protein}g
                     </span>
-                    <span className="px-2 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-100 text-[11px] font-bold">
-                      C: {meal.carbs}g
+                    <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200/80 text-[11px] font-bold">
+                      Carbs {meal.carbs}g
                     </span>
-                    <span className="px-2 py-1 rounded-lg bg-cyan-50 text-cyan-900 border border-cyan-100 text-[11px] font-bold">
-                      F: {meal.fat}g
+                    <span className="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200/80 text-[11px] font-bold">
+                      Fats {meal.fat}g
                     </span>
                   </div>
                 </div>
@@ -1236,14 +1302,9 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
               <p className="text-xs sm:text-sm text-[#1B3E09]/70 max-w-md mx-auto">
                 Snap a meal photo or send a quick voice message via WhatsApp. Your calories and macros will appear here automatically.
               </p>
-              <button
-                type="button"
-                onClick={() => setMealModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-bold text-xs cursor-pointer shadow-xs min-h-[44px]"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Simulate your first meal</span>
-              </button>
+              <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#EBF3EC] text-[#1B3E09] font-bold text-xs">
+                <span>Send a food photo, audio note, or text via {isTelegramConnected ? 'Telegram' : 'WhatsApp'} to log your meals.</span>
+              </div>
             </div>
           )}
         </section>
@@ -1294,11 +1355,11 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                         </div>
 
                         <div className="hidden sm:flex items-center gap-1.5 text-[11px] font-mono">
-                          <span className="text-emerald-800 font-bold">P: {day.macros.protein.consumed}g</span>
+                          <span className="text-emerald-800 font-bold">Protein: {day.macros.protein.consumed}g</span>
                           <span className="text-[#1B3E09]/30">•</span>
-                          <span className="text-amber-800 font-bold">C: {day.macros.carbs.consumed}g</span>
+                          <span className="text-amber-800 font-bold">Carbs: {day.macros.carbs.consumed}g</span>
                           <span className="text-[#1B3E09]/30">•</span>
-                          <span className="text-cyan-800 font-bold">F: {day.macros.fat.consumed}g</span>
+                          <span className="text-sky-800 font-bold">Fats: {day.macros.fat.consumed}g</span>
                         </div>
 
                         <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-900">
@@ -1317,20 +1378,20 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                     {isExpanded && (
                       <div className="px-4 pb-4 pt-2 border-t border-[#1B3E09]/[0.06] bg-white text-xs space-y-2">
                         <div className="grid grid-cols-3 gap-2 text-center py-2">
-                          <div className="p-2 rounded-xl bg-[#F9FBF9] border border-[#1B3E09]/10">
-                            <span className="text-[10px] uppercase font-bold text-[#1B3E09]/60 block">Protein</span>
+                          <div className="p-2 rounded-xl bg-emerald-50/40 border border-emerald-200/50">
+                            <span className="text-[10px] uppercase font-bold text-emerald-800 block">Protein</span>
                             <span className="font-black text-sm text-[#1B3E09]">
                               {day.macros.protein.consumed} / {day.macros.protein.target > 0 ? `${day.macros.protein.target}g` : '—'}
                             </span>
                           </div>
-                          <div className="p-2 rounded-xl bg-[#F9FBF9] border border-[#1B3E09]/10">
-                            <span className="text-[10px] uppercase font-bold text-[#1B3E09]/60 block">Carbs</span>
+                          <div className="p-2 rounded-xl bg-amber-50/40 border border-amber-200/50">
+                            <span className="text-[10px] uppercase font-bold text-amber-800 block">Carbs</span>
                             <span className="font-black text-sm text-[#1B3E09]">
                               {day.macros.carbs.consumed} / {day.macros.carbs.target > 0 ? `${day.macros.carbs.target}g` : '—'}
                             </span>
                           </div>
-                          <div className="p-2 rounded-xl bg-[#F9FBF9] border border-[#1B3E09]/10">
-                            <span className="text-[10px] uppercase font-bold text-[#1B3E09]/60 block">Fat</span>
+                          <div className="p-2 rounded-xl bg-sky-50/40 border border-sky-200/50">
+                            <span className="text-[10px] uppercase font-bold text-sky-800 block">Fats</span>
                             <span className="font-black text-sm text-[#1B3E09]">
                               {day.macros.fat.consumed} / {day.macros.fat.target > 0 ? `${day.macros.fat.target}g` : '—'}
                             </span>
@@ -1352,6 +1413,105 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
           )}
         </section>
       </main>
+
+      {/* Subscription Required Modal for Expired Trial Users */}
+      {isTrialExpiredAndUnsubscribed && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-fade-in"
+        >
+          <div className="bg-white rounded-3xl border border-[#1B3E09]/20 shadow-2xl p-6 sm:p-8 max-w-md w-full text-center space-y-5 animate-zoom-in">
+            <div className="flex flex-col items-center gap-3">
+              <BrandLogo size="sm" />
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-black uppercase tracking-wider">
+                <Lock className="w-3.5 h-3.5 text-amber-700" />
+                <span>Subscription Required</span>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <h2 className="text-2xl font-black text-[#1B3E09] tracking-tight">
+                Your 5-Day Free Trial Has Ended
+              </h2>
+              <p className="text-xs sm:text-sm text-[#1B3E09]/75 leading-relaxed">
+                Subscribe to continue tracking your meals seamlessly via {isTelegramConnected ? 'Telegram' : 'WhatsApp'} and managing your nutrition targets on your dashboard.
+              </p>
+            </div>
+
+            {/* Single $5/month Subscription Card */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-[#F9FBF9] border-2 border-[#1B3E09]/15 text-left space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-[#1B3E09]/60 block">
+                    Full Access Plan
+                  </span>
+                  <h4 className="text-base font-black text-[#1B3E09] tracking-tight">
+                    Monthly Membership
+                  </h4>
+                </div>
+                <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-[#1B3E09] text-white shrink-0">
+                  $5 / mo
+                </span>
+              </div>
+
+              <div className="flex items-baseline gap-2 pt-2 border-t border-[#1B3E09]/10">
+                <span className="text-3xl sm:text-4xl font-black font-mono text-[#1B3E09]">$5</span>
+                <span className="text-xs font-bold text-[#1B3E09]/70 uppercase tracking-wide">/ month</span>
+              </div>
+
+              <p className="text-xs font-semibold text-[#1B3E09] bg-white px-3 py-2 rounded-xl border border-[#1B3E09]/10 leading-relaxed">
+                Billed automatically every month until you cancel.
+              </p>
+
+              <div className="space-y-1.5 text-xs text-[#1B3E09]/80 font-medium pt-1">
+                <div className="flex items-center gap-2">
+                  <Check className="w-3.5 h-3.5 text-[#1B3E09] shrink-0 stroke-[2.5]" />
+                  <span>Instant food logging via photo, audio, and text</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Check className="w-3.5 h-3.5 text-[#1B3E09] shrink-0 stroke-[2.5]" />
+                  <span>Personalized BMR & daily macro budget</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Check className="w-3.5 h-3.5 text-[#1B3E09] shrink-0 stroke-[2.5]" />
+                  <span>Full access to web dashboard and analytics</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Subscribe Action Button */}
+            <button
+              type="button"
+              onClick={() => setCheckoutModalOpen(true)}
+              className="w-full py-4 px-5 rounded-2xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-black text-base flex items-center justify-center gap-2 shadow-lg cursor-pointer active:scale-98 transition-all"
+            >
+              <CreditCard className="w-5 h-5 shrink-0" />
+              <span>Subscribe for $5/month</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+
+            <div className="pt-2 flex items-center justify-center gap-4 text-xs">
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="text-[#1B3E09]/60 hover:text-red-700 font-semibold cursor-pointer transition-colors"
+              >
+                Log out of this account
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Real Subscription Checkout Modal */}
+      <SubscriptionCheckoutModal
+        isOpen={checkoutModalOpen}
+        onClose={() => setCheckoutModalOpen(false)}
+        userPhone={dashboardData?.user?.phoneNumber || submittedPhone}
+        userName={dashboardData?.user?.name || dashboardData?.user?.firstName}
+        userToken={activeToken}
+      />
 
       {/* ========================================================= */}
       {/* SIMULATE WHATSAPP MEAL MODAL                               */}

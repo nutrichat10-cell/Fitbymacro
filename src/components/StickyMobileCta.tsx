@@ -27,7 +27,7 @@ export const StickyMobileCta: React.FC<StickyMobileCtaProps> = ({ onOpenFunnel }
     >
       <div className="flex items-center justify-between gap-3 max-w-md mx-auto">
         <div className="flex items-center gap-2.5">
-          <BrandLogo size="xs" showGlow={false} />
+          <BrandLogo size="xs" mode="icon" />
           <div className="flex flex-col">
             <div className="flex items-center gap-1.5 text-[11px] font-black text-[#1B3E09]">
               <span>Fitbymacro WhatsApp</span>
