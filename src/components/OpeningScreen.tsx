@@ -97,26 +97,27 @@ export const OpeningScreen: React.FC<OpeningScreenProps> = ({
       onTouchEnd={handleTouchEnd}
       className="relative w-full min-h-screen min-h-[100dvh] bg-[#0c120c] text-white flex flex-col justify-between overflow-hidden select-none"
     >
-      {/* Background Image with Responsive Object Fit & Smooth Parallax Glide */}
+      {/* Background Image: Fitness Studio Portrait with Responsive Parallax Glide */}
       <img
-        src="/assets/aistudio/WhatsApp_Image_2026-10-20_at_14.25.33__1__c1529755.jpeg"
-        alt="FitByMacro nature background"
+        src="/assets/aistudio/_________________________________c0a1fc4a.png"
+        alt="FitByMacro fitness activewear background"
         loading="eager"
-        className="absolute inset-0 w-full h-full object-cover object-[center_35%] md:object-center select-none pointer-events-none transition-transform duration-100 ease-out will-change-transform"
+        className="absolute inset-0 w-full h-full object-cover object-[center_28%] select-none pointer-events-none transition-transform duration-100 ease-out will-change-transform z-0"
         style={{
-          transform: `translateY(${Math.min(scrollY * 0.32, 110)}px) scale(1.04)`,
+          transform: `translateY(${Math.min(scrollY * 0.25, 90)}px) scale(1.03)`,
         }}
       />
 
-      {/* Subtle Dark Overlay for Text Legibility (both mobile and desktop) */}
-      <div className="absolute inset-0 bg-black/35 pointer-events-none" />
+      {/* Subtle Overlay for Text Legibility & Visual Balance */}
       <div
-        className="absolute inset-0 pointer-events-none"
+        className="absolute inset-0 pointer-events-none z-10"
         style={{
           background:
-            'linear-gradient(to bottom, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.15) 50%, rgba(0,0,0,0.6) 75%, rgba(0,0,0,0.85) 100%)',
+            'linear-gradient(to bottom, rgba(0,0,0,0.50) 0%, rgba(0,0,0,0.18) 25%, rgba(0,0,0,0.22) 65%, rgba(0,0,0,0.70) 100%)',
         }}
       />
+      {/* Secondary zero-opacity layer maintaining exact DOM selector compatibility */}
+      <div className="absolute inset-0 pointer-events-none z-10 opacity-0" aria-hidden="true" />
 
       {/* Permanent, Unified Top Bar: Identical styling throughout all stages across the site without sudden changes */}
       <header
@@ -319,11 +320,11 @@ export const OpeningScreen: React.FC<OpeningScreenProps> = ({
         </div>
       </div>
 
-      {/* Top Spacer below fixed header */}
-      <div className="pt-16 sm:pt-20 md:pt-24 pointer-events-none" />
+      {/* Top Flexible Spacer: Balances vertical height from header */}
+      <div className="flex-1 min-h-[60px] sm:min-h-[80px] pointer-events-none" />
 
-      {/* Upper Content Section: Headline & CTA Buttons */}
-      <div className="w-full px-5 sm:px-8 text-center z-20 max-w-4xl mx-auto">
+      {/* Center Content Section: Headline & CTA Buttons right in the middle of the screen */}
+      <div className="w-full px-5 sm:px-8 text-center z-20 max-w-4xl mx-auto my-auto py-2">
         {/* Headline */}
         <h1
           className="text-2xl sm:text-3xl md:text-5xl font-black tracking-tight text-white leading-tight max-w-2xl mx-auto drop-shadow-[0_2px_12px_rgba(0,0,0,0.8)]"
@@ -356,11 +357,8 @@ export const OpeningScreen: React.FC<OpeningScreenProps> = ({
         </div>
       </div>
 
-      {/* Flexible Center Spacer for scenic background presence */}
-      <div className="flex-1 flex items-center justify-center pointer-events-none" />
-
-      {/* Bottom Bar: Swipe Down / Explore Feature */}
-      <div className="w-full text-center z-20 pb-5 sm:pb-7">
+      {/* Bottom Flexible Spacer: Pushes explore chevron to bottom while maintaining perfect center */}
+      <div className="flex-1 min-h-[60px] sm:min-h-[80px] flex items-end justify-center z-20 pb-5 sm:pb-7">
         <button
           type="button"
           onClick={onExplore}

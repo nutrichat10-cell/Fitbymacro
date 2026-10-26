@@ -73,7 +73,7 @@ const ChatConversationFeed: React.FC = () => {
       </div>
 
       {/* FitbyMacro Bot Estimation & Goal Guidance (Coach, Left) */}
-      <div className="flex items-start justify-start gap-2.5">
+      <div className="flex items-start justify-start gap-2">
         <BrandLogo mode="icon" size="md" className="mt-1" />
         <div
           style={{
@@ -222,7 +222,7 @@ const ChatConversationFeed: React.FC = () => {
       </div>
 
       {/* FitbyMacro Friendly Closing (Coach, Left) */}
-      <div className="flex items-center justify-start gap-2.5 pt-0.5">
+      <div className="flex items-center justify-start gap-2 pt-0.5">
         <BrandLogo mode="icon" size="md" />
         <div
           style={{
@@ -256,34 +256,22 @@ export const Hero: React.FC<HeroProps> = ({ onOpenFunnel }) => {
         {/* 1. MOBILE HERO VIEW (< lg: Strictly optimized for phones)   */}
         {/* ========================================================= */}
         <div className="lg:hidden w-full flex flex-col items-center justify-center relative px-1 sm:px-4 pb-6">
-          <div className="w-full max-w-md flex flex-col items-center text-center space-y-4">
-            {/* Category / Intro Tag & Main Headline */}
-            <ScrollReveal delay={0} distance={18} className="w-full flex flex-col items-center space-y-3">
-              <div className="flex items-center justify-center pb-1">
+          <div className="w-full max-w-md flex flex-col items-center text-center space-y-3">
+            {/* Brand Logo placed close to the example chat */}
+            <ScrollReveal delay={0} distance={14} className="w-full flex flex-col items-center">
+              <div className="flex items-center justify-center pb-0.5">
                 <BrandLogo size="md" variant="dark" />
               </div>
-
-              <h1
-                id="mobile-hero-main-headline"
-                className="text-3xl sm:text-4xl font-black tracking-tight text-[#1B3E09] leading-[1.15]"
-                style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-              >
-                Track your nutrition in real-time
-              </h1>
             </ScrollReveal>
 
-
             {/* WhatsApp & Telegram Chat Demo */}
-            <ScrollReveal delay={180} distance={22} className="w-full space-y-2.5">
-              <div className="text-base font-extrabold text-[#1B3E09] tracking-tight">
-                Track my nutrition through WhatsApp or Telegram.
-              </div>
+            <ScrollReveal delay={100} distance={16} className="w-full">
               <ChatConversationFeed />
             </ScrollReveal>
 
             {/* Primary CTA Button */}
-            <ScrollReveal delay={240} distance={18} className="w-full flex justify-center">
-              <div className="pt-1 flex justify-center w-full">
+            <ScrollReveal delay={180} distance={14} className="w-full flex justify-center pt-1.5">
+              <div className="flex justify-center w-full">
                 <button
                   id="mobile-hero-primary-cta"
                   type="button"
@@ -302,28 +290,18 @@ export const Hero: React.FC<HeroProps> = ({ onOpenFunnel }) => {
         {/* 2. COMPUTER / DESKTOP FORMAT (lg+: 2-Column Responsive)     */}
         {/* ========================================================= */}
         <div className="hidden lg:grid grid-cols-12 gap-10 xl:gap-14 items-center py-4">
-          {/* Left Column: Headlines, Value Proposition & Conversion Actions */}
+          {/* Left Column: Brand Logo, Value Proposition & Conversion Actions */}
           <div className="col-span-7 flex flex-col items-start text-left space-y-6">
-            <ScrollReveal delay={0} distance={20} className="w-full flex flex-col items-start space-y-4">
+            <ScrollReveal delay={0} distance={18} className="w-full flex flex-col items-start space-y-3">
               <div className="inline-flex items-center pb-1">
-                <BrandLogo size="md" variant="dark" />
+                <BrandLogo size="lg" variant="dark" />
               </div>
-
-              <h1
-                id="hero-main-headline"
-                className="text-5xl xl:text-6xl font-black tracking-tight text-[#1B3E09] leading-[1.08]"
-                style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-              >
-                Track your nutrition in real-time
-              </h1>
+              <p className="text-lg xl:text-xl text-[#1B3E09]/85 font-semibold max-w-lg leading-relaxed">
+                Log meals via WhatsApp or Telegram in seconds. Send a photo, voice note, or text message to receive instant macro breakdowns and stay on track with your goals.
+              </p>
             </ScrollReveal>
 
-
-            <ScrollReveal delay={160} distance={20} className="w-full space-y-4">
-              <div className="text-xl font-black text-[#1B3E09] tracking-tight">
-                Track my nutrition through WhatsApp or Telegram.
-              </div>
-
+            <ScrollReveal delay={120} distance={18} className="w-full space-y-4">
               {/* Clean Stacked Feature Badges for Desktop */}
               <div className="flex flex-wrap items-center gap-3 text-sm font-bold text-[#1B3E09]">
                 <div className="flex items-center gap-2 bg-[#EBF3EC] px-3.5 py-2 rounded-xl border border-[#1B3E09]/[0.06] shadow-2xs">
@@ -341,7 +319,7 @@ export const Hero: React.FC<HeroProps> = ({ onOpenFunnel }) => {
               </div>
             </ScrollReveal>
 
-            <ScrollReveal delay={220} distance={20} className="w-full space-y-4">
+            <ScrollReveal delay={180} distance={18} className="w-full space-y-4">
               {/* Primary & Secondary Call-to-Action Buttons */}
               <div className="w-full flex items-center gap-3.5 pt-2">
                 <button

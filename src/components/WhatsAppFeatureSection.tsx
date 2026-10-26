@@ -11,12 +11,12 @@ export const WhatsAppFeatureSection: React.FC<WhatsAppFeatureSectionProps> = ({ 
     <section id="whatsapp-feature-section" className="relative overflow-hidden bg-[#FAF8F5]">
       {/* 1. Image Banner with clean text div neatly placed on top of the image */}
       <div className="relative w-full py-16 sm:py-20 md:py-24 overflow-hidden flex items-center justify-center text-white">
-        {/* Background Image: Plum orchard photo */}
+        {/* Background Image: Athletic fitness nutrition background */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none select-none">
           <img
-            src="/assets/aistudio/WhatsApp_Image_2026-10-20_at_14.25.33__3__50da63a9.jpeg"
-            alt="FitByMacro orchard nutrition background"
-            className="w-full h-full object-cover object-center"
+            src="/assets/aistudio/89a8f8e0-eb24-420b-9243-60380a45b417_ed6a5a56.png"
+            alt="FitByMacro athletic fitness background"
+            className="w-full h-full object-cover object-[center_28%]"
           />
         </div>
 
@@ -32,49 +32,20 @@ export const WhatsAppFeatureSection: React.FC<WhatsAppFeatureSectionProps> = ({ 
 
         {/* Text DIV neatly centered and arranged on the image */}
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 w-full text-center">
-          <ScrollReveal delay={0} distance={20} className="w-full space-y-4 max-w-3xl mx-auto flex flex-col items-center">
-            {/* Headline */}
-            <h2
+          <ScrollReveal delay={0} distance={20} className="w-full space-y-3.5 max-w-3xl mx-auto flex flex-col items-center">
+            {/* Main Headline moved from Hero */}
+            <h1
               id="track-nutrition-headline"
-              style={{
-                fontSize: '21px',
-                lineHeight: '28px',
-                fontFamily: 'Georgia, serif',
-              }}
-              className="font-black text-white tracking-tight scroll-mt-24 text-center max-w-2xl mx-auto"
+              className="text-2xl sm:text-4xl md:text-5xl font-black text-white tracking-tight scroll-mt-24 text-center max-w-2xl mx-auto leading-[1.15] drop-shadow-[0_2px_12px_rgba(0,0,0,0.7)]"
+              style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
             >
-              Let go of judgment and negative thoughts! Food is fuel, a tool to achieve your goals, and a source of enjoyment.
-            </h2>
+              Track your nutrition in real-time
+            </h1>
 
-            {/* Philosophy text */}
-            <p
-              style={{
-                width: '346.333px',
-                maxWidth: '100%',
-                height: '206px',
-                lineHeight: '20px',
-                fontSize: '16px',
-              }}
-              className="text-[#F0F4EF] font-medium mx-auto"
-            >
-              The idea is not just to receive a calorie number, but to understand what it means and how to use it to fuel your body. You send me your meals, and I analyze the macronutrient breakdown, ingredient quality, and energy density — all of which directly affect how full and satisfied you feel.
-            </p>
-
-            <p className="text-base sm:text-lg text-[#F0F4EF] font-medium leading-relaxed max-w-2xl mx-auto">
-              Nutritional analysis helps you look at food objectively, with a positive and growth-oriented mindset.
-            </p>
-
-            {/* Quote on Goals */}
-            <p
-              style={{
-                fontSize: '18px',
-                color: '#fbfbfb',
-                fontFamily: "'Playfair Display', Georgia, serif",
-              }}
-              className="font-bold tracking-tight pt-2"
-            >
-              Your goals deserve a better system
-            </p>
+            {/* Sub-headline div moved from Hero */}
+            <div className="text-sm sm:text-lg md:text-xl font-bold text-[#EBF3EC] tracking-tight text-center max-w-xl mx-auto drop-shadow-[0_1px_8px_rgba(0,0,0,0.6)]">
+              Track my nutrition through WhatsApp or Telegram.
+            </div>
           </ScrollReveal>
         </div>
       </div>
