@@ -92,7 +92,11 @@ export interface UserDashboardData {
     joinedDate?: string;
     goal?: string | null;
     connectedPlatform?: 'telegram' | 'whatsapp';
+    connected_platform?: 'telegram' | 'whatsapp' | string;
+    otp_channel?: 'telegram' | 'whatsapp' | string;
+    otpChannel?: 'telegram' | 'whatsapp' | string;
     telegramChatId?: string | number;
+    telegram_chat_id?: string | number;
     status?: 'trial' | 'active' | 'pending_payment' | 'expired' | 'canceled';
     trialEndsAt?: string | null;
   };
@@ -906,14 +910,31 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
 
   const userPlan = formatNutritionPlan(rawPlan);
 
-  // Platform connection detection: Telegram vs WhatsApp based on user/session data
-  const isTelegramConnected = Boolean(
-    (user as any)?.connectedPlatform === 'telegram' ||
-    (user as any)?.telegramChatId ||
-    (user?.phoneNumber && user.phoneNumber.startsWith('tg_')) ||
-    dashboardData.meals?.some(m => m.loggedVia?.startsWith('telegram')) ||
-    dashboardData.lastSyncedAt?.toLowerCase().includes('telegram')
+  // Platform connection & sync label based on the channel used for OTP registration:
+  // WhatsApp OTP -> "Synced via WhatsApp"
+  // Telegram OTP -> "Synced via Telegram"
+  // Uses backend's authoritative otp_channel and Telegram chat ID mapping without meal-history-based detection.
+  const rawOtpChannel = (
+    user?.otp_channel ||
+    user?.otpChannel ||
+    user?.connectedPlatform ||
+    user?.connected_platform ||
+    ''
+  ).toString().toLowerCase().trim();
+
+  const hasTelegramChatId = Boolean(
+    user?.telegramChatId ||
+    user?.telegram_chat_id ||
+    (dashboardData as any)?.telegram_chat_id ||
+    (dashboardData as any)?.telegramChatId
   );
+
+  const isTelegramConnected =
+    rawOtpChannel === 'telegram'
+      ? true
+      : rawOtpChannel === 'whatsapp'
+      ? false
+      : Boolean(hasTelegramChatId || (user?.phoneNumber && user.phoneNumber.startsWith('tg_')));
 
   // Authoritative Subscription and 5-Day Free Trial Verification
   const userStatus = (user as any)?.status;
@@ -932,8 +953,10 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
     if (Number.isFinite(trialEndMs)) {
       const remainingMs = trialEndMs - Date.now();
       if (remainingMs > 0) {
-        trialDaysRemaining = Math.ceil(remainingMs / (24 * 60 * 60 * 1000));
-        trialDayNumber = Math.min(5, Math.max(1, 6 - trialDaysRemaining));
+        // Floor calculates full days left, so Day 2 shows 3d left (e.g., 3.8 days left -> 3d left, Day 2 of 5)
+        const fullDaysLeft = Math.floor(remainingMs / (24 * 60 * 60 * 1000));
+        trialDaysRemaining = Math.max(0, Math.min(4, fullDaysLeft));
+        trialDayNumber = Math.min(5, Math.max(1, 5 - trialDaysRemaining));
       } else {
         trialDaysRemaining = 0;
         trialDayNumber = 5;

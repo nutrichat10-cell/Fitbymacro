@@ -46,6 +46,7 @@ export interface DashboardUserPayload {
     joinedDate: string;
     goal?: string | null;
     connectedPlatform?: 'telegram' | 'whatsapp';
+    otp_channel?: 'telegram' | 'whatsapp' | string;
     telegramChatId?: string | number;
     status?: 'trial' | 'active' | 'pending_payment' | 'expired' | 'canceled';
     trialEndsAt?: string | null;
@@ -254,11 +255,12 @@ export async function getDashboardDataFromDb(
     const cleanTodayMeals: MealItem[] = todayMeals.map(({ rawMealTime, ...rest }) => rest);
     const cleanAllMeals: MealItem[] = allMeals.map(({ rawMealTime, ...rest }) => rest);
 
-    const isTelegramUser = Boolean(
-      user.telegram_chat_id ||
-      (user.phone_number && user.phone_number.startsWith('tg_')) ||
-      allMeals.some(m => m.loggedVia && m.loggedVia.startsWith('telegram'))
-    );
+    const userOtpChannel = (user.otp_channel || '').toString().toLowerCase().trim();
+    const isTelegramUser = userOtpChannel === 'telegram'
+      ? true
+      : userOtpChannel === 'whatsapp'
+      ? false
+      : Boolean(user.telegram_chat_id || (user.phone_number && user.phone_number.startsWith('tg_')));
 
     // Payload strictly excludes user.token
     const payload: DashboardUserPayload = {
@@ -272,6 +274,7 @@ export async function getDashboardDataFromDb(
         joinedDate,
         goal: profile?.goal || null,
         connectedPlatform: isTelegramUser ? 'telegram' : 'whatsapp',
+        otp_channel: user.otp_channel || (isTelegramUser ? 'telegram' : 'whatsapp'),
         telegramChatId: user.telegram_chat_id || undefined,
         status: user.status,
         trialEndsAt: user.trial_ends_at ? (typeof user.trial_ends_at === 'string' ? user.trial_ends_at : user.trial_ends_at.toISOString()) : null,

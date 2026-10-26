@@ -50,7 +50,11 @@ interface DashboardUserPayload {
     joinedDate: string;
     goal?: string | null;
     connectedPlatform?: 'telegram' | 'whatsapp';
+    connected_platform?: 'telegram' | 'whatsapp';
+    otp_channel?: 'telegram' | 'whatsapp' | string;
+    otpChannel?: 'telegram' | 'whatsapp' | string;
     telegramChatId?: string | number;
+    telegram_chat_id?: string | number;
     status?: 'trial' | 'active' | 'pending_payment' | 'expired' | 'canceled';
     trialEndsAt?: string | null;
   };
@@ -552,6 +556,7 @@ export interface DatabaseUser {
   otp_code_hash?: string | null;
   otp_expires_at?: Date | null;
   otp_attempts?: number;
+  otp_channel?: string | null;
   is_verified: boolean;
   telegram_chat_id?: string | number | null;
   telegram_from_id?: string | number | null;
@@ -571,6 +576,7 @@ export interface DbUserRow {
   otp_code_hash: string | null;
   otp_expires_at: Date | string | null;
   otp_attempts: number;
+  otp_channel?: string | null;
   telegram_chat_id: string | number | null;
   telegram_from_id: string | number | null;
   telegram_username: string | null;
@@ -644,6 +650,7 @@ export function mapDbRowToUser(row: DbUserRow): DatabaseUser {
     otp_code_hash: row.otp_code_hash,
     otp_expires_at: row.otp_expires_at ? new Date(row.otp_expires_at) : null,
     otp_attempts: Number(row.otp_attempts) || 0,
+    otp_channel: row.otp_channel || null,
     telegram_chat_id: row.telegram_chat_id,
     telegram_from_id: row.telegram_from_id,
     telegram_username: row.telegram_username,
@@ -969,11 +976,12 @@ async function getDashboardDataFromDb(
     const cleanTodayMeals: MealItem[] = todayMeals.map(({ rawMealTime, ...rest }) => rest);
     const cleanAllMeals: MealItem[] = allMeals.map(({ rawMealTime, ...rest }) => rest);
 
-    const isTelegramUser = Boolean(
-      user.telegram_chat_id ||
-      (user.phone_number && user.phone_number.startsWith('tg_')) ||
-      allMeals.some(m => m.loggedVia && m.loggedVia.startsWith('telegram'))
-    );
+    const userOtpChannel = (user.otp_channel || '').toString().toLowerCase().trim();
+    const isTelegramUser = userOtpChannel === 'telegram'
+      ? true
+      : userOtpChannel === 'whatsapp'
+      ? false
+      : Boolean(user.telegram_chat_id || (user.phone_number && user.phone_number.startsWith('tg_')));
 
     const payload: DashboardUserPayload = {
       user: {
@@ -986,7 +994,11 @@ async function getDashboardDataFromDb(
         joinedDate,
         goal: profile?.goal || null,
         connectedPlatform: isTelegramUser ? 'telegram' : 'whatsapp',
+        connected_platform: isTelegramUser ? 'telegram' : 'whatsapp',
+        otp_channel: user.otp_channel || (isTelegramUser ? 'telegram' : 'whatsapp'),
+        otpChannel: user.otp_channel || (isTelegramUser ? 'telegram' : 'whatsapp'),
         telegramChatId: user.telegram_chat_id || undefined,
+        telegram_chat_id: user.telegram_chat_id || undefined,
         status: user.status,
         trialEndsAt: user.trial_ends_at ? (typeof user.trial_ends_at === 'string' ? user.trial_ends_at : user.trial_ends_at.toISOString()) : null,
       },
@@ -2306,10 +2318,12 @@ async function startServer() {
 
   const handleRequestOtp = async (req: Request, res: Response) => {
     try {
-      const { phone, phoneNumber, name, ...profileData } = req.body || {};
+      const { phone, phoneNumber, name, channel, otp_channel, ...profileData } = req.body || {};
       const rawPhone = (phone || phoneNumber || profileData?.phone || profileData?.phoneNumber || '').trim();
       const cleanPhone = rawPhone.replace(/\s+/g, '');
       const userName = (name || profileData?.name || 'Member').trim();
+      const requestedChannel = (channel || otp_channel || '').toString().toLowerCase().trim();
+      const selectedChannel = requestedChannel === 'telegram' ? 'telegram' : requestedChannel === 'whatsapp' ? 'whatsapp' : null;
 
       if (!cleanPhone) {
         return res.status(400).json({
@@ -2361,6 +2375,11 @@ async function startServer() {
         },
       });
 
+      if (selectedChannel) {
+        await query('UPDATE users SET otp_channel = $1 WHERE id = $2', [selectedChannel, user.id]).catch(() => {});
+        user.otp_channel = selectedChannel;
+      }
+
       usersStore.set(user.phone_number, {
         id: user.id,
         name: user.name,
@@ -2410,7 +2429,7 @@ async function startServer() {
    */
   const handleVerifyCode = async (req: Request, res: Response) => {
     try {
-      const { phone, phoneNumber, code, otpCode, profile } = req.body || {};
+      const { phone, phoneNumber, code, otpCode, channel, otp_channel, profile } = req.body || {};
       const rawPhone = (phone || phoneNumber || profile?.phone || profile?.phoneNumber || '').trim();
       const cleanPhone = rawPhone.replace(/\s+/g, '');
       const normalizedDigits = cleanPhone.replace(/\D/g, '');
@@ -2521,6 +2540,13 @@ async function startServer() {
           otp_attempts: 0,
         },
       });
+
+      const verifyChannel = (channel || otp_channel || '').toString().toLowerCase().trim();
+      const validVerifyChannel = verifyChannel === 'telegram' ? 'telegram' : verifyChannel === 'whatsapp' ? 'whatsapp' : null;
+      if (validVerifyChannel) {
+        await query('UPDATE users SET otp_channel = $1 WHERE id = $2', [validVerifyChannel, user.id]).catch(() => {});
+        user.otp_channel = validVerifyChannel;
+      }
 
       // Synchronize in usersStore without resetting trial for returning users
       const existingInStore = usersStore.get(targetPhone) || (existingUser ? usersStore.get(existingUser.phone_number) : undefined);
