@@ -152,32 +152,32 @@ const ChatConversationFeed: React.FC = () => {
             </div>
 
             {/* All Needed Macros: Protein, Carbs, Fats Remaining */}
-            <div className="grid grid-cols-3 gap-1.5 pt-1.5 border-t border-[#1B3E09]/[0.06] text-center">
+            <div className="grid grid-cols-3 gap-1 sm:gap-1.5 pt-1.5 border-t border-[#1B3E09]/[0.06] text-center">
               {/* Protein */}
-              <div className="bg-white rounded-lg p-1.5 border border-[#1B3E09]/[0.06] flex flex-col justify-between">
-                <div className="text-[10px] font-extrabold uppercase tracking-wide text-[#1B3E09]/70">Protein</div>
-                <div className="text-[12px] sm:text-[13px] font-black text-[#1B3E09] leading-tight my-0.5">53g left</div>
-                <div className="text-[9.5px] text-[#1B3E09]/60 font-semibold">112/165g</div>
+              <div className="bg-white rounded-lg p-1 sm:p-1.5 border border-[#1B3E09]/[0.06] flex flex-col justify-between min-w-0">
+                <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wide text-[#1B3E09]/70 truncate">Protein</div>
+                <div className="text-[11px] sm:text-[13px] font-black text-[#1B3E09] leading-tight my-0.5 truncate">53g left</div>
+                <div className="text-[9px] sm:text-[9.5px] text-[#1B3E09]/60 font-semibold truncate">112/165g</div>
                 <div className="w-full bg-[#EBF3EC] h-1.5 rounded-full overflow-hidden mt-1">
                   <div className="bg-[#1B3E09] h-full rounded-full" style={{ width: '68%' }} />
                 </div>
               </div>
 
               {/* Carbs */}
-              <div className="bg-white rounded-lg p-1.5 border border-[#1B3E09]/[0.06] flex flex-col justify-between">
-                <div className="text-[10px] font-extrabold uppercase tracking-wide text-[#1B3E09]/70">Carbs</div>
-                <div className="text-[12px] sm:text-[13px] font-black text-[#1B3E09] leading-tight my-0.5">75g left</div>
-                <div className="text-[9.5px] text-[#1B3E09]/60 font-semibold">125/200g</div>
+              <div className="bg-white rounded-lg p-1 sm:p-1.5 border border-[#1B3E09]/[0.06] flex flex-col justify-between min-w-0">
+                <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wide text-[#1B3E09]/70 truncate">Carbs</div>
+                <div className="text-[11px] sm:text-[13px] font-black text-[#1B3E09] leading-tight my-0.5 truncate">75g left</div>
+                <div className="text-[9px] sm:text-[9.5px] text-[#1B3E09]/60 font-semibold truncate">125/200g</div>
                 <div className="w-full bg-[#EBF3EC] h-1.5 rounded-full overflow-hidden mt-1">
                   <div className="bg-[#1B3E09] h-full rounded-full" style={{ width: '62%' }} />
                 </div>
               </div>
 
               {/* Fats */}
-              <div className="bg-white rounded-lg p-1.5 border border-[#1B3E09]/[0.06] flex flex-col justify-between">
-                <div className="text-[10px] font-extrabold uppercase tracking-wide text-[#1B3E09]/70">Fats</div>
-                <div className="text-[12px] sm:text-[13px] font-black text-[#1B3E09] leading-tight my-0.5">24g left</div>
-                <div className="text-[9.5px] text-[#1B3E09]/60 font-semibold">41/65g</div>
+              <div className="bg-white rounded-lg p-1 sm:p-1.5 border border-[#1B3E09]/[0.06] flex flex-col justify-between min-w-0">
+                <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wide text-[#1B3E09]/70 truncate">Fats</div>
+                <div className="text-[11px] sm:text-[13px] font-black text-[#1B3E09] leading-tight my-0.5 truncate">24g left</div>
+                <div className="text-[9px] sm:text-[9.5px] text-[#1B3E09]/60 font-semibold truncate">41/65g</div>
                 <div className="w-full bg-[#EBF3EC] h-1.5 rounded-full overflow-hidden mt-1">
                   <div className="bg-[#1B3E09] h-full rounded-full" style={{ width: '63%' }} />
                 </div>
@@ -269,17 +269,27 @@ export const Hero: React.FC<HeroProps> = ({ onOpenFunnel }) => {
               <ChatConversationFeed />
             </ScrollReveal>
 
-            {/* Primary CTA Button */}
-            <ScrollReveal delay={180} distance={14} className="w-full flex justify-center pt-1.5">
-              <div className="flex justify-center w-full">
+            {/* Primary CTA Button with 'Quick Start' floating tooltip */}
+            <ScrollReveal delay={180} distance={14} className="w-full flex justify-center pt-3.5">
+              <div className="relative flex justify-center w-full max-w-xs">
+                {/* 'Quick Start' Floating Tooltip */}
+                <div className="absolute -top-6 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+                  <div className="relative bg-[#1B3E09] text-[#EBF3EC] text-[10px] sm:text-[11px] font-black px-3 py-0.5 rounded-full shadow-md whitespace-nowrap flex items-center gap-1.5 border border-[#25D366]/40 animate-bounce">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#25D366] animate-pulse" />
+                    <span>Quick Start</span>
+                    {/* Tooltip downward pointer beak */}
+                    <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-[#1B3E09] rotate-45 border-r border-b border-[#25D366]/40" />
+                  </div>
+                </div>
+
                 <button
                   id="mobile-hero-primary-cta"
                   type="button"
                   onClick={() => onOpenFunnel()}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-2.5 sm:px-7 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all duration-200 shadow-sm shadow-[#1B3E09]/15 cursor-pointer tracking-wide border border-[#1B3E09]/15"
+                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-2.5 sm:px-7 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all duration-200 shadow-sm shadow-[#1B3E09]/15 cursor-pointer tracking-wide border border-[#1B3E09]/15 text-center"
                 >
-                  <span>Calculate My Macros</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <span>Start Free Trial</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
                 </button>
               </div>
             </ScrollReveal>
@@ -320,25 +330,17 @@ export const Hero: React.FC<HeroProps> = ({ onOpenFunnel }) => {
             </ScrollReveal>
 
             <ScrollReveal delay={180} distance={18} className="w-full space-y-4">
-              {/* Primary & Secondary Call-to-Action Buttons */}
+              {/* Primary Call-to-Action: Clear, logical next step */}
               <div className="w-full flex items-center gap-3.5 pt-2">
                 <button
                   id="hero-primary-cta"
                   type="button"
                   onClick={() => onOpenFunnel()}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 sm:px-6 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all duration-200 shadow-sm hover:shadow-md shadow-[#1B3E09]/15 cursor-pointer tracking-wide group border border-[#1B3E09]/15"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-extrabold text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all duration-200 shadow-sm hover:shadow-md shadow-[#1B3E09]/15 cursor-pointer tracking-wide group border border-[#1B3E09]/15 min-h-[44px]"
                 >
                   <span>Calculate My Macros</span>
                   <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                 </button>
-
-                <a
-                  href="#macro-calculator"
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:px-5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold text-[#1B3E09] hover:text-[#0D1210] bg-[#EBF3EC] hover:bg-white transition-all duration-200 border border-[#1B3E09]/10 shadow-2xs hover:shadow-xs"
-                >
-                  <Calculator className="w-4 h-4 text-[#1B3E09]" />
-                  <span>Macro Calculator</span>
-                </a>
               </div>
             </ScrollReveal>
           </div>

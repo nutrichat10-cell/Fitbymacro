@@ -4,7 +4,7 @@ interface BrandLogoProps {
   className?: string;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   variant?: 'auto' | 'light' | 'dark';
-  mode?: 'wordmark' | 'icon';
+  mode?: 'wordmark' | 'icon' | 'banner';
   showGlow?: boolean;
 }
 
@@ -19,6 +19,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   const darkLogoSrc = '/assets/brand/fit_by_macro_logo_transparent.png';
   const lightLogoSrc = '/assets/brand/fit_by_macro_logo_light.png';
   const iconSrc = '/assets/brand/fit_by_macro_icon.png';
+  const bannerLogoSrc = '/assets/aistudio/image_126d9b35.png';
 
   const logoSrc = variant === 'light' ? lightLogoSrc : darkLogoSrc;
 
@@ -31,6 +32,15 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
     xl: 'h-14 sm:h-16 md:h-20',
   };
 
+  // Banner sizing for the artistic hero centerpiece logo
+  const bannerSizeMap = {
+    xs: 'max-h-12',
+    sm: 'max-h-16',
+    md: 'max-h-24 sm:max-h-32',
+    lg: 'max-h-36 sm:max-h-48 md:max-h-56',
+    xl: 'max-h-48 sm:max-h-64 md:max-h-72',
+  };
+
   // Icon sizing for compact avatar circles (WhatsApp contact header and chat avatars)
   const iconSizeMap = {
     xs: 'w-6 h-6',
@@ -39,6 +49,19 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
     lg: 'w-12 h-12',
     xl: 'w-16 h-16',
   };
+
+  if (mode === 'banner') {
+    return (
+      <div className={`inline-flex items-center justify-center shrink-0 select-none ${className}`}>
+        <img
+          src={bannerLogoSrc}
+          alt="Fit by Macro"
+          className={`w-auto object-contain select-none pointer-events-none drop-shadow-[0_4px_24px_rgba(27,62,9,0.08)] ${bannerSizeMap[size]}`}
+          loading="eager"
+        />
+      </div>
+    );
+  }
 
   if (mode === 'icon') {
     return (

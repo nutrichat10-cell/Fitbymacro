@@ -22,6 +22,7 @@ import {
   Activity,
   Zap,
   Check,
+  Info,
 } from 'lucide-react';
 import { OnboardingData, ServicePlatform, Sex } from '../types';
 import {
@@ -209,6 +210,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [heightCm, setHeightCm] = useState<number>(178);
   const [weightKg, setWeightKg] = useState<number>(78);
   const [sex, setSex] = useState<Sex>('male');
+  const [showMifflinExplanation, setShowMifflinExplanation] = useState<boolean>(false);
 
   // Imperial unit state
   const [heightFeet, setHeightFeet] = useState<number>(5);
@@ -276,6 +278,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       document.body.style.overflow = 'hidden';
       if (!prevIsOpenRef.current) {
         setStep(1);
+        setShowMifflinExplanation(false);
         setOtpCode('');
         setOtpError('');
         setAuthSuccess(false);
@@ -389,11 +392,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const minMuscleGainTargetKg = weightKg + 1;
   const maxMuscleGainTargetKg = weightKg + 30;
 
-  // Validation Checks
+  // Validation Checks for progressive single-data-item steps
+  const isSexValid = Boolean(sex);
   const isAgeValid = age >= AGE_RANGE.min && age <= AGE_RANGE.max;
   const isHeightValid = heightCm >= HEIGHT_CM_RANGE.min && heightCm <= HEIGHT_CM_RANGE.max;
   const isWeightValid = weightKg >= WEIGHT_KG_RANGE.min && weightKg <= WEIGHT_KG_RANGE.max;
-  const isStep1Valid = isAgeValid && isHeightValid && isWeightValid;
 
   const isTargetWeightValid =
     goal === 'maintenance'
@@ -402,14 +405,24 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       ? targetWeightKg < weightKg && targetWeightKg >= minSafeTargetKg
       : targetWeightKg > weightKg && targetWeightKg <= maxMuscleGainTargetKg;
 
-  const isStep2Valid = isTargetWeightValid && progressRateKgPerWeek > 0;
-  const isStep3Valid = Boolean(activityLevel);
-  const isStep4Valid = Boolean(servicePlatform);
+  const isStep5Valid = isTargetWeightValid && (goal === 'maintenance' || progressRateKgPerWeek > 0);
+  const isStep6Valid = Boolean(activityLevel);
+  const isStep7Valid = Boolean(servicePlatform);
 
   const formattedPhone = formatAuthPhoneNumber(phoneNumber, phoneCountryIso);
   const isNameValid = name.trim().length >= 2;
   const isPhoneValid = formattedPhone.isValid;
-  const isStep5Valid = isNameValid && isPhoneValid;
+
+  const isCurrentStepValid =
+    step === 1 ? isSexValid :
+    step === 2 ? isAgeValid :
+    step === 3 ? isHeightValid :
+    step === 4 ? isWeightValid :
+    step === 5 ? isStep5Valid :
+    step === 6 ? isStep6Valid :
+    step === 7 ? isStep7Valid :
+    step === 8 ? isNameValid :
+    step === 9 ? isPhoneValid : true;
 
   // Real Calculated Nutritional Profile
   const bmr = calculateMifflinStJeorBMR(sex, weightKg, heightCm, age);
@@ -496,7 +509,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       setAuthSuccess(true);
 
       // Account verified and confirmed by real backend
-      setStep(7);
+      setStep(11);
       setCreationStep(5);
 
       // Retrieve authoritative account status & trial dates from real server data
@@ -513,7 +526,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       }
 
       setTimeout(() => {
-        setStep(8);
+        setStep(12);
       }, 700);
     } catch (err: any) {
       setOtpError(err.message || 'Invalid or expired 4-digit code. Please check your messages and try again.');
@@ -599,7 +612,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       role="dialog"
       aria-modal="true"
     >
-      <div className="bg-white border border-[#1B3E09]/10 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[94vh] transition-all">
+      <div className="bg-white border border-[#1B3E09]/10 rounded-2xl sm:rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh] transition-all">
         {/* ========================================================= */}
         {/* TOP BAR: BRAND LOGO + PROGRESS INDICATOR + CLOSE BUTTON   */}
         {/* ========================================================= */}
@@ -613,11 +626,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   : 'bg-[#EBF3EC] text-[#1B3E09] border-[#1B3E09]/10'
               }`}
             >
-              {step <= 5
-                ? `Step ${step} of 5`
-                : step === 6
+              {step <= 9
+                ? `Step ${step} of 9`
+                : step === 10
                 ? 'Authentication'
-                : step === 7
+                : step === 11
                 ? 'Creating Account'
                 : accountAccessState === 'subscribed'
                 ? 'Active Member'
@@ -630,7 +643,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            {step < 7 && (
+            {step < 11 && (
               <button
                 type="button"
                 onClick={onClose}
@@ -644,11 +657,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           </div>
         </div>
 
-        {/* Visual Progress Bar (Steps 1-8) */}
+        {/* Visual Progress Bar (Steps 1-12) */}
         <div className="w-full bg-[#EBF3EC]/60 h-1.5 shrink-0">
           <div
             className="bg-[#1B3E09] h-full transition-all duration-500 ease-out"
-            style={{ width: `${(step / 8) * 100}%` }}
+            style={{ width: `${(Math.min(step, 12) / 12) * 100}%` }}
           />
         </div>
 
@@ -657,72 +670,129 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         {/* ========================================================= */}
         <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-5 text-[#1B3E09]">
           {/* ========================================================= */}
-          {/* STEP 1: PERSONAL DETAILS                                  */}
+          {/* STEP 1: PERSONAL DETAILS (BIOLOGICAL PROFILE)              */}
           {/* ========================================================= */}
           {step === 1 && (
-            <div className="space-y-5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-xl sm:text-2xl font-black tracking-tight text-[#1B3E09]">
-                    Personal Details
-                  </h2>
-                  <p className="text-xs sm:text-sm text-[#1B3E09]/70 mt-0.5">
-                    Enter your age, height, and current weight for metabolic calibration.
-                  </p>
-                </div>
-
-                {/* Metric / Imperial toggle */}
-                <div className="inline-flex p-0.5 bg-[#F4F7F4] rounded-xl border border-[#1B3E09]/[0.08] text-xs font-bold shrink-0">
+            <div className="space-y-4 animate-fade-in">
+              <div>
+                <h2 className="text-xl sm:text-2xl font-black tracking-tight text-[#1B3E09]">
+                  Biological Profile
+                </h2>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-xs sm:text-sm text-[#1B3E09]/75">
+                  <span>Used to estimate your daily energy needs.</span>
                   <button
                     type="button"
-                    onClick={() => handleUnitSystemChange('metric')}
-                    className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-                      unitSystem === 'metric' ? 'bg-[#1B3E09] text-white shadow-2xs' : 'text-[#1B3E09]/60'
-                    }`}
+                    onClick={() => setShowMifflinExplanation((prev) => !prev)}
+                    className="inline-flex items-center gap-1 text-[#1B3E09] font-bold underline decoration-[#1B3E09]/30 hover:decoration-[#1B3E09] hover:text-[#2A5C14] cursor-pointer text-xs transition-colors"
                   >
-                    Metric (cm/kg)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleUnitSystemChange('imperial')}
-                    className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-                      unitSystem === 'imperial' ? 'bg-[#1B3E09] text-white shadow-2xs' : 'text-[#1B3E09]/60'
-                    }`}
-                  >
-                    Imperial (ft/lbs)
+                    <span>How it works</span>
+                    <Info className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
 
-              {/* Sex selection for Mifflin-St Jeor formula */}
-              <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-[#1B3E09]/70 block mb-1.5">
-                  Biological Profile
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSex('male')}
-                    className={`py-2 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-all flex items-center justify-center gap-2 ${
-                      sex === 'male'
-                        ? 'bg-[#1B3E09] text-white border-[#1B3E09] shadow-xs'
-                        : 'bg-[#F9FBF9] text-[#1B3E09] border-[#1B3E09]/10 hover:bg-[#EBF3EC]'
-                    }`}
-                  >
-                    <span>Male</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSex('female')}
-                    className={`py-2 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-all flex items-center justify-center gap-2 ${
-                      sex === 'female'
-                        ? 'bg-[#1B3E09] text-white border-[#1B3E09] shadow-xs'
-                        : 'bg-[#F9FBF9] text-[#1B3E09] border-[#1B3E09]/10 hover:bg-[#EBF3EC]'
-                    }`}
-                  >
-                    <span>Female</span>
-                  </button>
+              {/* Expandable Explanation for Mifflin-St Jeor formula */}
+              {showMifflinExplanation && (
+                <div className="bg-[#EBF3EC] border border-[#1B3E09]/15 rounded-2xl p-3.5 text-xs text-[#1B3E09] space-y-1 animate-fade-in">
+                  <div className="font-bold flex items-center gap-1.5">
+                    <Info className="w-4 h-4 text-[#1B3E09] shrink-0" />
+                    <span>Mifflin-St Jeor Formula</span>
+                  </div>
+                  <p className="text-[#1B3E09]/80 leading-relaxed text-[11px] sm:text-xs">
+                    Biological sex accounts for natural variations in baseline lean mass. Fit by Macro applies this clinically validated formula to establish your accurate Basal Metabolic Rate (BMR) before customizing calories and macros.
+                  </p>
                 </div>
+              )}
+
+              {/* Sex selection with unambiguous functional states & radio check indicators */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={sex === 'male'}
+                  onClick={() => setSex('male')}
+                  className={`min-h-[64px] p-4 rounded-2xl border-2 transition-all cursor-pointer flex items-center justify-between text-left ${
+                    sex === 'male'
+                      ? 'bg-[#1B3E09] text-white border-[#1B3E09] shadow-sm ring-2 ring-[#1B3E09]/20'
+                      : 'bg-[#F9FBF9] text-[#1B3E09] border-[#1B3E09]/10 hover:border-[#1B3E09]/30 hover:bg-[#EBF3EC]'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 ${
+                        sex === 'male' ? 'bg-white/15' : 'bg-[#EBF3EC]'
+                      }`}
+                    >
+                      👨
+                    </div>
+                    <div>
+                      <div className="font-black text-sm sm:text-base leading-tight">Male</div>
+                      <div className={`text-[11px] mt-0.5 ${sex === 'male' ? 'text-white/80' : 'text-[#1B3E09]/60'}`}>
+                        Metabolic baseline
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                      sex === 'male' ? 'border-white bg-white text-[#1B3E09]' : 'border-[#1B3E09]/30 bg-white'
+                    }`}
+                  >
+                    {sex === 'male' && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={sex === 'female'}
+                  onClick={() => setSex('female')}
+                  className={`min-h-[64px] p-4 rounded-2xl border-2 transition-all cursor-pointer flex items-center justify-between text-left ${
+                    sex === 'female'
+                      ? 'bg-[#1B3E09] text-white border-[#1B3E09] shadow-sm ring-2 ring-[#1B3E09]/20'
+                      : 'bg-[#F9FBF9] text-[#1B3E09] border-[#1B3E09]/10 hover:border-[#1B3E09]/30 hover:bg-[#EBF3EC]'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 ${
+                        sex === 'female' ? 'bg-white/15' : 'bg-[#EBF3EC]'
+                      }`}
+                    >
+                      👩
+                    </div>
+                    <div>
+                      <div className="font-black text-sm sm:text-base leading-tight">Female</div>
+                      <div className={`text-[11px] mt-0.5 ${sex === 'female' ? 'text-white/80' : 'text-[#1B3E09]/60'}`}>
+                        Metabolic baseline
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                      sex === 'female' ? 'border-white bg-white text-[#1B3E09]' : 'border-[#1B3E09]/30 bg-white'
+                    }`}
+                  >
+                    {sex === 'female' && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                  </div>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ========================================================= */}
+          {/* STEP 2: AGE                                               */}
+          {/* ========================================================= */}
+          {step === 2 && (
+            <div className="space-y-5 animate-fade-in">
+              <div>
+                <h2 className="text-xl sm:text-2xl font-black tracking-tight text-[#1B3E09]">
+                  How old are you?
+                </h2>
+                <p className="text-xs sm:text-sm text-[#1B3E09]/70 mt-0.5">
+                  Age determines baseline metabolic burn and muscle protein synthesis rate.
+                </p>
               </div>
 
               {/* Age Input (Numeric only, bounded 14-100) */}
@@ -774,6 +844,46 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     aria-label="Increase age"
                   >
                     +
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ========================================================= */}
+          {/* STEP 3: HEIGHT                                            */}
+          {/* ========================================================= */}
+          {step === 3 && (
+            <div className="space-y-5 animate-fade-in">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-xl sm:text-2xl font-black tracking-tight text-[#1B3E09]">
+                    What is your height?
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#1B3E09]/70 mt-0.5">
+                    Essential for calculating lean body mass and calorie maintenance.
+                  </p>
+                </div>
+
+                {/* Metric / Imperial toggle */}
+                <div className="inline-flex p-0.5 bg-[#F4F7F4] rounded-xl border border-[#1B3E09]/[0.08] text-xs font-bold shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleUnitSystemChange('metric')}
+                    className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                      unitSystem === 'metric' ? 'bg-[#1B3E09] text-white shadow-2xs' : 'text-[#1B3E09]/60'
+                    }`}
+                  >
+                    cm
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleUnitSystemChange('imperial')}
+                    className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                      unitSystem === 'imperial' ? 'bg-[#1B3E09] text-white shadow-2xs' : 'text-[#1B3E09]/60'
+                    }`}
+                  >
+                    ft / in
                   </button>
                 </div>
               </div>
@@ -871,6 +981,46 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   </div>
                 )}
               </div>
+            </div>
+          )}
+
+          {/* ========================================================= */}
+          {/* STEP 4: CURRENT WEIGHT                                    */}
+          {/* ========================================================= */}
+          {step === 4 && (
+            <div className="space-y-5 animate-fade-in">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-xl sm:text-2xl font-black tracking-tight text-[#1B3E09]">
+                    What is your current weight?
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#1B3E09]/70 mt-0.5">
+                    Used to calculate your Basal Metabolic Rate (BMR) and daily energy expenditure.
+                  </p>
+                </div>
+
+                {/* Metric / Imperial toggle */}
+                <div className="inline-flex p-0.5 bg-[#F4F7F4] rounded-xl border border-[#1B3E09]/[0.08] text-xs font-bold shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleUnitSystemChange('metric')}
+                    className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                      unitSystem === 'metric' ? 'bg-[#1B3E09] text-white shadow-2xs' : 'text-[#1B3E09]/60'
+                    }`}
+                  >
+                    kg
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleUnitSystemChange('imperial')}
+                    className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                      unitSystem === 'imperial' ? 'bg-[#1B3E09] text-white shadow-2xs' : 'text-[#1B3E09]/60'
+                    }`}
+                  >
+                    lbs
+                  </button>
+                </div>
+              </div>
 
               {/* Current Weight Input (Numeric only, bounded 35-300 kg / 77-660 lbs) */}
               <div className="bg-[#F9FBF9] border border-[#1B3E09]/[0.08] rounded-2xl p-3.5 space-y-2">
@@ -963,9 +1113,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           )}
 
           {/* ========================================================= */}
-          {/* STEP 2: GOAL (Weight loss, Muscle gain, Maintenance)       */}
+          {/* STEP 5: GOAL (Weight loss, Muscle gain, Maintenance)       */}
           {/* ========================================================= */}
-          {step === 2 && (
+          {step === 5 && (
             <div className="space-y-5">
               <div>
                 <h2 className="text-xl sm:text-2xl font-black tracking-tight text-[#1B3E09]">
@@ -1206,10 +1356,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           )}
 
           {/* ========================================================= */}
-          {/* STEP 3: ACTIVITY LEVEL (Defined options only)              */}
+          {/* STEP 6: ACTIVITY LEVEL (Defined options only)              */}
           {/* ========================================================= */}
-          {step === 3 && (
-            <div className="space-y-4">
+          {step === 6 && (
+            <div className="space-y-4 animate-fade-in">
               <div>
                 <h2 className="text-xl sm:text-2xl font-black tracking-tight text-[#1B3E09]">
                   Activity Level
@@ -1281,10 +1431,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           )}
 
           {/* ========================================================= */}
-          {/* STEP 4: SERVICE PLATFORM (WhatsApp vs Telegram)           */}
+          {/* STEP 7: SERVICE PLATFORM (WhatsApp vs Telegram)           */}
           {/* ========================================================= */}
-          {step === 4 && (
-            <div className="space-y-4">
+          {step === 7 && (
+            <div className="space-y-4 animate-fade-in">
               <div>
                 <h2 className="text-xl sm:text-2xl font-black tracking-tight text-[#1B3E09]">
                   Service Platform
@@ -1363,21 +1513,21 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           )}
 
           {/* ========================================================= */}
-          {/* STEP 5: NAME + CONTACT (Adapted to data type)             */}
+          {/* STEP 8: FULL NAME                                         */}
           {/* ========================================================= */}
-          {step === 5 && (
-            <div className="space-y-4">
+          {step === 8 && (
+            <div className="space-y-4 animate-fade-in">
               <div>
                 <h2 className="text-xl sm:text-2xl font-black tracking-tight text-[#1B3E09]">
-                  Name & Contact
+                  What's your full name?
                 </h2>
                 <p className="text-xs sm:text-sm text-[#1B3E09]/70 mt-0.5">
-                  Enter your name and phone number to link with {servicePlatform === 'whatsapp' ? 'WhatsApp' : 'Telegram'}.
+                  Your AI nutritionist will address you by name during daily check-ins.
                 </p>
               </div>
 
               {/* Name Input */}
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 pt-2">
                 <label htmlFor="input-name" className="text-xs font-bold uppercase tracking-wider text-[#1B3E09]/80 block">
                   Full Name
                 </label>
@@ -1387,18 +1537,40 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     id="input-name"
                     ref={nameInputRef}
                     type="text"
+                    autoFocus
                     autoCapitalize="words"
                     autoComplete="name"
                     placeholder="e.g. Alex Morgan"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full pl-10 pr-4 py-3 rounded-xl border border-[#1B3E09]/15 bg-white text-sm text-[#1B3E09] font-medium focus:outline-hidden focus:border-[#1B3E09]"
+                    className="w-full pl-10 pr-4 py-3.5 rounded-xl border border-[#1B3E09]/15 bg-white text-[16px] sm:text-base text-[#1B3E09] font-medium focus:outline-hidden focus:border-[#1B3E09]"
                   />
                 </div>
               </div>
 
+              <div className="bg-[#EBF3EC] rounded-2xl p-3 flex items-center gap-2.5 text-xs text-[#1B3E09]/80">
+                <ShieldCheck className="w-4 h-4 text-[#1B3E09] shrink-0" />
+                <span>Your profile is confidential and encrypted.</span>
+              </div>
+            </div>
+          )}
+
+          {/* ========================================================= */}
+          {/* STEP 9: PHONE NUMBER                                      */}
+          {/* ========================================================= */}
+          {step === 9 && (
+            <div className="space-y-4 animate-fade-in">
+              <div>
+                <h2 className="text-xl sm:text-2xl font-black tracking-tight text-[#1B3E09]">
+                  What's your phone number?
+                </h2>
+                <p className="text-xs sm:text-sm text-[#1B3E09]/70 mt-0.5">
+                  Required to link with your {servicePlatform === 'whatsapp' ? 'WhatsApp' : 'Telegram'} account.
+                </p>
+              </div>
+
               {/* Phone Input with Country Code Selector */}
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 pt-2">
                 <label htmlFor="input-phone" className="text-xs font-bold uppercase tracking-wider text-[#1B3E09]/80 block">
                   Phone Number ({servicePlatform === 'whatsapp' ? 'WhatsApp registered' : 'Telegram account'})
                 </label>
@@ -1411,7 +1583,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       const c = findCountryByIso(newIso);
                       setPhoneCountryCode(c.dialCode);
                     }}
-                    className="py-3 px-3 rounded-xl border border-[#1B3E09]/15 bg-[#F9FBF9] text-xs font-bold text-[#1B3E09] shrink-0 focus:outline-hidden focus:border-[#1B3E09] cursor-pointer"
+                    className="py-3 px-3 rounded-xl border border-[#1B3E09]/15 bg-[#F9FBF9] text-[16px] sm:text-xs font-bold text-[#1B3E09] shrink-0 focus:outline-hidden focus:border-[#1B3E09] cursor-pointer"
                   >
                     {COUNTRIES.map((c) => (
                       <option key={c.iso} value={c.iso}>
@@ -1426,6 +1598,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       id="input-phone"
                       ref={phoneInputRef}
                       type="tel"
+                      autoFocus
                       inputMode="tel"
                       placeholder={phoneCountryIso === 'US' ? '(555) 123-4567' : '050 000 0000'}
                       value={phoneNumber}
@@ -1440,7 +1613,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                           }
                         }
                       }}
-                      className="w-full pl-10 pr-4 py-3 rounded-xl border border-[#1B3E09]/15 bg-white text-sm text-[#1B3E09] font-mono font-medium focus:outline-hidden focus:border-[#1B3E09]"
+                      className="w-full pl-10 pr-4 py-3.5 rounded-xl border border-[#1B3E09]/15 bg-white text-[16px] sm:text-base text-[#1B3E09] font-mono font-medium focus:outline-hidden focus:border-[#1B3E09]"
                     />
                   </div>
                 </div>
@@ -1456,10 +1629,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           )}
 
           {/* ========================================================= */}
-          {/* STEP 6: AUTHENTICATION                                    */}
+          {/* STEP 10: AUTHENTICATION                                   */}
           {/* ========================================================= */}
-          {step === 6 && (
-            <div className="space-y-4">
+          {step === 10 && (
+            <div className="space-y-4 animate-fade-in">
               <div className="text-center space-y-1">
                 <div
                   className={`w-12 h-12 mx-auto rounded-2xl flex items-center justify-center text-white mb-2 shadow-sm ${
@@ -1485,7 +1658,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   type="button"
                   onClick={handleStartPlatformAuth}
                   disabled={isStartingAuth}
-                  className={`w-full py-3.5 px-4 rounded-xl text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer active:scale-98 disabled:opacity-50 min-h-[44px] ${
+                  className={`w-full py-3.5 px-4 rounded-xl text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer active:scale-98 disabled:opacity-50 min-h-[48px] ${
                     servicePlatform === 'whatsapp'
                       ? 'bg-[#25D366] hover:bg-[#20ba5a]'
                       : 'bg-[#229ED9] hover:bg-[#1c88bc]'
@@ -1600,32 +1773,40 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setStep(4)}
+                      onClick={() => setStep(9)}
                       className="px-2.5 py-1 rounded-lg bg-white border border-red-200 hover:bg-red-50 text-red-800 font-bold text-[11px] cursor-pointer"
                     >
-                      Change Platform / Number
+                      Change Phone Number
                     </button>
                   </div>
                 </div>
               )}
 
               {/* Option to return and change platform if needed */}
-              <div className="text-center pt-2">
+              <div className="flex items-center justify-center gap-4 pt-2 text-xs font-semibold text-[#1B3E09]/60">
                 <button
                   type="button"
-                  onClick={() => setStep(4)}
-                  className="text-xs font-semibold text-[#1B3E09]/60 hover:text-[#1B3E09] cursor-pointer"
+                  onClick={() => setStep(7)}
+                  className="hover:text-[#1B3E09] cursor-pointer"
                 >
-                  ← Pick a different platform or fix phone number
+                  ← Pick a different platform
+                </button>
+                <span>•</span>
+                <button
+                  type="button"
+                  onClick={() => setStep(9)}
+                  className="hover:text-[#1B3E09] cursor-pointer"
+                >
+                  Edit phone number
                 </button>
               </div>
             </div>
           )}
 
           {/* ========================================================= */}
-          {/* STEP 7: ACCOUNT CREATION (Automated Pipeline Animation)   */}
+          {/* STEP 11: ACCOUNT CREATION (Automated Pipeline Animation)  */}
           {/* ========================================================= */}
-          {step === 7 && (
+          {step === 11 && (
             <div className="space-y-5 py-4">
               <div className="text-center space-y-1">
                 <div className="w-12 h-12 mx-auto rounded-2xl bg-[#EBF3EC] text-[#1B3E09] flex items-center justify-center mb-2 shadow-xs">
@@ -1702,9 +1883,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           )}
 
           {/* ========================================================= */}
-          {/* STEP 8: REAL SERVER TRIAL STATUS & SERVICE ACCESS         */}
+          {/* STEP 12: REAL SERVER TRIAL STATUS & SERVICE ACCESS (SUCCESS) */}
           {/* ========================================================= */}
-          {step === 8 && (
+          {step === 12 && (
             <div className="space-y-5">
               {/* LOADING STATE WHILE VERIFYING REAL SERVER STATUS */}
               {accountAccessState === 'loading' && (
@@ -1719,31 +1900,38 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               {/* BRANCH A: ACTIVE TRIAL (DERIVED STRICTLY FROM REAL SERVER DATA) */}
               {accountAccessState === 'active_trial' && (
                 <div className="space-y-4 animate-fade-in">
-                  <div className="bg-[#EBF3EC] border border-[#1B3E09]/15 rounded-3xl p-5 text-center space-y-2 relative overflow-hidden">
-                    <span className="inline-block px-3 py-1 rounded-full bg-[#1B3E09] text-white text-[11px] font-black uppercase tracking-wider mb-1">
-                      {isExistingAccount ? '✓ Account Connected' : '🎉 5-Day Free Trial Active'}
-                    </span>
-                    <h3 className="text-xl sm:text-2xl font-black text-[#1B3E09]">
+                  {/* Success Card with explicit success messaging */}
+                  <div className="bg-[#EBF3EC] border border-[#1B3E09]/15 rounded-3xl p-5 sm:p-6 text-center space-y-3 relative overflow-hidden shadow-xs">
+                    {/* Success Icon Badge */}
+                    <div className="w-12 h-12 mx-auto rounded-full bg-[#1B3E09] text-[#EBF3EC] flex items-center justify-center shadow-xs">
+                      <CheckCircle2 className="w-7 h-7 text-[#EBF3EC]" />
+                    </div>
+
+                    <div>
+                      <h2
+                        className="text-2xl sm:text-3xl font-black text-[#1B3E09] tracking-tight leading-tight"
+                        style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                      >
+                        You're all set!
+                      </h2>
+                      <p className="text-sm sm:text-base font-extrabold text-[#1B3E09] mt-1">
+                        Your account has been created successfully.
+                      </p>
+                    </div>
+
+                    <p className="text-xs sm:text-sm text-[#1B3E09]/80 max-w-md mx-auto leading-relaxed">
                       {isExistingAccount
-                        ? `Welcome back, ${authoritativeRegisteredName}!`
-                        : `Welcome, ${authoritativeRegisteredName || name.trim() || 'Member'}!`}
-                    </h3>
-                    <p className="text-xs sm:text-sm text-[#1B3E09]/75 max-w-md mx-auto">
-                      {isExistingAccount
-                        ? 'We found your existing account and verified your session. Your profile, trial dates, and meal history are safely preserved.'
-                        : (
-                          <>
-                            Your trial is officially underway. Start snapping food photos and tracking nutrition directly on{' '}
-                            <span className="font-bold underline">{servicePlatform === 'whatsapp' ? 'WhatsApp' : 'Telegram'}</span>.
-                          </>
-                        )}
+                        ? `Welcome back, ${authoritativeRegisteredName || name.trim()}! Your session is verified and your meal history is ready.`
+                        : `Welcome, ${authoritativeRegisteredName || name.trim() || 'friend'}! Your 5-day free trial is officially underway. Start snapping food photos directly on ${
+                            servicePlatform === 'whatsapp' ? 'WhatsApp' : 'Telegram'
+                          }.`}
                     </p>
 
                     {/* Real Server Trial Days Counter */}
-                    <div className="pt-3 pb-1 flex items-center justify-center gap-2">
-                      <div className="bg-white px-4 py-2 rounded-2xl border border-[#1B3E09]/10 shadow-xs flex items-center gap-2">
+                    <div className="pt-2 flex items-center justify-center">
+                      <div className="bg-white/90 backdrop-blur-xs px-4 py-2 rounded-2xl border border-[#1B3E09]/10 shadow-xs flex items-center gap-2">
                         <Clock className="w-4 h-4 text-[#1B3E09]" />
-                        <span className="font-black text-sm text-[#1B3E09]">
+                        <span className="font-black text-xs sm:text-sm text-[#1B3E09]">
                           {`Day ${realTrialDayNumber ?? 1} of 5 (${realTrialDaysRemaining ?? 5} Day${realTrialDaysRemaining === 1 ? '' : 's'} Remaining)`}
                         </span>
                       </div>
@@ -1751,7 +1939,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   </div>
 
                   {/* Personalized Macro Targets Card */}
-                  <div className="bg-white border border-[#1B3E09]/10 rounded-2xl p-4 space-y-3">
+                  <div className="bg-white border border-[#1B3E09]/10 rounded-2xl p-4 space-y-3 shadow-2xs">
                     <div className="flex items-center justify-between border-b border-[#1B3E09]/10 pb-2">
                       <span className="text-xs font-black uppercase tracking-wider text-[#1B3E09]">
                         Your Daily Macro Target
@@ -1777,41 +1965,48 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Direct Launch Actions */}
-                  <div className="space-y-2 pt-1">
+                  {/* Single Clear Next Action (min-h: 48px) with comfortable secondary spacing */}
+                  <div className="space-y-3 pt-2">
                     <button
                       type="button"
                       onClick={openPlatformBot}
-                      className={`w-full py-3.5 px-4 rounded-xl text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md cursor-pointer active:scale-98 transition-all ${
-                        servicePlatform === 'whatsapp' ? 'bg-[#25D366] hover:bg-[#20ba5a]' : 'bg-[#229ED9] hover:bg-[#1c88bc]'
+                      className={`w-full min-h-[48px] py-3.5 px-6 rounded-2xl text-white font-black text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-md hover:shadow-lg active:scale-[0.98] transition-all cursor-pointer ${
+                        servicePlatform === 'whatsapp'
+                          ? 'bg-[#25D366] hover:bg-[#20ba5a] shadow-[#25D366]/20'
+                          : 'bg-[#229ED9] hover:bg-[#1c88bc] shadow-[#229ED9]/20'
                       }`}
                     >
                       {servicePlatform === 'whatsapp' ? (
                         <>
-                          <MessageSquare className="w-5 h-5 fill-white/20" />
-                          <span>Open WhatsApp & Send First Meal</span>
+                          <MessageSquare className="w-5 h-5 fill-white/20 shrink-0" />
+                          <span>Start Tracking on WhatsApp</span>
+                          <ArrowRight className="w-4 h-4 shrink-0" />
                         </>
                       ) : (
                         <>
-                          <Send className="w-5 h-5" />
-                          <span>Open Telegram & Send First Meal</span>
+                          <Send className="w-5 h-5 shrink-0" />
+                          <span>Start Tracking on Telegram</span>
+                          <ArrowRight className="w-4 h-4 shrink-0" />
                         </>
                       )}
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        if (onOpenDashboardWithToken) {
-                          onOpenDashboardWithToken(userToken || getStoredToken() || '');
-                        }
-                      }}
-                      className="w-full py-3 px-4 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-98"
-                    >
-                      <span>Open Web Dashboard</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
+                    {/* Secondary action: Distinctly separated to avoid accidental taps, with min-h-[44px] */}
+                    <div className="flex justify-center pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          if (onOpenDashboardWithToken) {
+                            onOpenDashboardWithToken(userToken || getStoredToken() || '');
+                          }
+                        }}
+                        className="min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-[#1B3E09]/75 hover:text-[#1B3E09] hover:bg-[#EBF3EC]/60 transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <span>Open Web Dashboard</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -1920,31 +2115,34 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     </p>
                   </div>
 
-                  <div className="space-y-2">
+                  <div className="space-y-3 pt-2">
                     <button
                       type="button"
                       onClick={openPlatformBot}
-                      className={`w-full py-3.5 px-4 rounded-xl text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md cursor-pointer active:scale-98 transition-all ${
-                        servicePlatform === 'whatsapp' ? 'bg-[#25D366] hover:bg-[#20ba5a]' : 'bg-[#229ED9] hover:bg-[#1c88bc]'
+                      className={`w-full min-h-[48px] py-3.5 px-6 rounded-2xl text-white font-black text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-md active:scale-[0.98] transition-all cursor-pointer ${
+                        servicePlatform === 'whatsapp' ? 'bg-[#25D366] hover:bg-[#20ba5a] shadow-[#25D366]/20' : 'bg-[#229ED9] hover:bg-[#1c88bc] shadow-[#229ED9]/20'
                       }`}
                     >
-                      <MessageSquare className="w-5 h-5 fill-white/20" />
-                      <span>Open {servicePlatform === 'whatsapp' ? 'WhatsApp' : 'Telegram'} Bot</span>
+                      <MessageSquare className="w-5 h-5 fill-white/20 shrink-0" />
+                      <span>Start Tracking on {servicePlatform === 'whatsapp' ? 'WhatsApp' : 'Telegram'}</span>
+                      <ArrowRight className="w-4 h-4 shrink-0" />
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        if (onOpenDashboardWithToken) {
-                          onOpenDashboardWithToken(userToken || getStoredToken() || '');
-                        }
-                      }}
-                      className="w-full py-3 px-4 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-98"
-                    >
-                      <span>Continue to Full Dashboard</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
+                    <div className="flex justify-center pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          if (onOpenDashboardWithToken) {
+                            onOpenDashboardWithToken(userToken || getStoredToken() || '');
+                          }
+                        }}
+                        className="min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-[#1B3E09]/75 hover:text-[#1B3E09] hover:bg-[#EBF3EC]/60 transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <span>Continue to Full Dashboard</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -1953,49 +2151,37 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         </div>
 
         {/* ========================================================= */}
-        {/* BOTTOM NAVIGATION CONTROLS (Steps 1 to 5)                  */}
+        {/* BOTTOM NAVIGATION CONTROLS (Steps 1 to 9)                  */}
         {/* ========================================================= */}
-        {step <= 5 && (
-          <div className="px-4 sm:px-6 py-3 border-t border-[#1B3E09]/[0.08] bg-white flex flex-col gap-2 shrink-0">
-            <p className="text-center text-[11px] sm:text-xs text-[#1B3E09]/75 font-medium">
-              We use this information to calculate an accurate calorie goal for you.
-            </p>
-            <div className="flex items-center justify-between gap-3">
-              {step > 1 ? (
-                <button
-                  type="button"
-                  onClick={() => setStep((s) => Math.max(1, s - 1))}
-                  className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold text-[#1B3E09] hover:bg-[#1B3E09]/5 flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>Back</span>
-                </button>
-              ) : (
-                <div />
-              )}
-
+        {step <= 9 && (
+          <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-[#1B3E09]/[0.08] bg-white flex items-center gap-3 shrink-0">
+            {step > 1 && (
               <button
                 type="button"
-                disabled={
-                  (step === 1 && !isStep1Valid) ||
-                  (step === 2 && !isStep2Valid) ||
-                  (step === 3 && !isStep3Valid) ||
-                  (step === 4 && !isStep4Valid) ||
-                  (step === 5 && !isStep5Valid)
-                }
-                onClick={() => {
-                  if (step === 1 && isStep1Valid) setStep(2);
-                  else if (step === 2 && isStep2Valid) setStep(3);
-                  else if (step === 3 && isStep3Valid) setStep(4);
-                  else if (step === 4 && isStep4Valid) setStep(5);
-                  else if (step === 5 && isStep5Valid) setStep(6);
-                }}
-                className="min-h-[44px] px-6 py-2.5 rounded-xl bg-[#1B3E09] text-white hover:bg-[#2A5C14] disabled:opacity-40 disabled:cursor-not-allowed font-black text-xs sm:text-sm flex items-center gap-2 cursor-pointer shadow-xs active:scale-95 transition-all"
+                onClick={() => setStep((s) => Math.max(1, s - 1))}
+                className="min-h-[48px] px-4 sm:px-5 py-3 rounded-xl border border-[#1B3E09]/15 bg-[#F9FBF9] text-[#1B3E09] hover:bg-[#EBF3EC] font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer active:scale-98 transition-all shrink-0"
               >
-                <span>Continue</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowLeft className="w-4 h-4" />
+                <span>Back</span>
               </button>
-            </div>
+            )}
+
+            <button
+              type="button"
+              disabled={!isCurrentStepValid}
+              onClick={() => {
+                if (!isCurrentStepValid) return;
+                if (step < 9) {
+                  setStep((s) => s + 1);
+                } else if (step === 9 && isPhoneValid) {
+                  setStep(10);
+                }
+              }}
+              className="flex-1 min-h-[48px] py-3.5 px-6 rounded-xl bg-[#1B3E09] text-white hover:bg-[#2A5C14] disabled:opacity-40 disabled:cursor-not-allowed font-black text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer shadow-sm active:scale-98 transition-all text-center"
+            >
+              <span>{step === 9 ? 'Continue to Verify' : 'Continue'}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
           </div>
         )}
       </div>

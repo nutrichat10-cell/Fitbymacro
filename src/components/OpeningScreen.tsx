@@ -9,6 +9,7 @@ import {
   Calculator,
   HelpCircle,
   ChevronRight,
+  BookOpen,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 
@@ -16,12 +17,14 @@ interface OpeningScreenProps {
   onExplore: () => void;
   onOpenFunnel?: () => void;
   onOpenPersonalDashboard?: () => void;
+  onOpenAcademy?: (tab?: 'library' | 'tools' | 'ai-understanding') => void;
 }
 
 export const OpeningScreen: React.FC<OpeningScreenProps> = ({
   onExplore,
   onOpenFunnel,
   onOpenPersonalDashboard,
+  onOpenAcademy,
 }) => {
   const touchStartY = useRef<number | null>(null);
   const [scrollY, setScrollY] = useState(0);
@@ -95,25 +98,25 @@ export const OpeningScreen: React.FC<OpeningScreenProps> = ({
       id="opening-screen"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className="relative w-full min-h-screen min-h-[100dvh] bg-[#0c120c] text-white flex flex-col justify-between overflow-hidden select-none"
+      className="relative w-full min-h-screen min-h-[100dvh] bg-[#F9FBF9] text-[#1B3E09] flex flex-col justify-between overflow-hidden select-none"
     >
-      {/* Background Image: Fitness Studio Portrait with Responsive Parallax Glide */}
+      {/* Background Image: Light Organic Mediterranean Sunlight & Shadow Background */}
       <img
-        src="/assets/aistudio/_________________________________c0a1fc4a.png"
-        alt="FitByMacro fitness activewear background"
+        src="/assets/aistudio/image_e2d5d694.png"
+        alt="FitByMacro natural organic sunlight background"
         loading="eager"
-        className="absolute inset-0 w-full h-full object-cover object-[center_28%] select-none pointer-events-none transition-transform duration-100 ease-out will-change-transform z-0"
+        className="absolute inset-0 w-full h-full object-cover object-[center_35%] select-none pointer-events-none transition-transform duration-100 ease-out will-change-transform z-0"
         style={{
-          transform: `translateY(${Math.min(scrollY * 0.25, 90)}px) scale(1.03)`,
+          transform: `translateY(${Math.min(scrollY * 0.15, 60)}px) scale(1.02)`,
         }}
       />
 
-      {/* Subtle Overlay for Text Legibility & Visual Balance */}
+      {/* Subtle Warm Overlay for Text Legibility & Visual Cohesion */}
       <div
         className="absolute inset-0 pointer-events-none z-10"
         style={{
           background:
-            'linear-gradient(to bottom, rgba(0,0,0,0.50) 0%, rgba(0,0,0,0.18) 25%, rgba(0,0,0,0.22) 65%, rgba(0,0,0,0.70) 100%)',
+            'linear-gradient(to bottom, rgba(250, 248, 245, 0.40) 0%, rgba(250, 248, 245, 0.10) 30%, rgba(250, 248, 245, 0.25) 70%, rgba(249, 251, 249, 0.95) 100%)',
         }}
       />
       {/* Secondary zero-opacity layer maintaining exact DOM selector compatibility */}
@@ -122,10 +125,10 @@ export const OpeningScreen: React.FC<OpeningScreenProps> = ({
       {/* Permanent, Unified Top Bar: Identical styling throughout all stages across the site without sudden changes */}
       <header
         id="opening-screen-header"
-        className="fixed top-0 left-0 right-0 z-40 bg-[#FAF8F5]/95 backdrop-blur-md shadow-xs border-b border-[#1B3E09]/[0.08] py-2 sm:py-2.5 px-4 sm:px-8 lg:px-12 flex items-center justify-between select-none"
+        className="fixed top-0 left-0 right-0 z-40 bg-[#FAF8F5]/95 backdrop-blur-md shadow-xs border-b border-[#1B3E09]/[0.08] py-2 sm:py-2.5 px-3 sm:px-8 lg:px-12 flex items-center justify-between select-none"
       >
         {/* Brand Logo: Clean, constant placement and sizing */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <a
             href="#"
             onClick={(e) => {
@@ -160,6 +163,18 @@ export const OpeningScreen: React.FC<OpeningScreenProps> = ({
           >
             FAQ
           </a>
+          {onOpenAcademy && (
+            <button
+              id="nav-academy-link"
+              type="button"
+              onClick={() => onOpenAcademy('library')}
+              className="hover:text-[#1B3E09] transition-colors px-3 py-1.5 rounded-lg hover:bg-[#EBF3EC] inline-flex items-center gap-1.5 cursor-pointer font-bold text-sm text-[#1B3E09]/85"
+              title="Nutrition Academy"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-[#1B3E09]" />
+              <span>Academy</span>
+            </button>
+          )}
           {onOpenPersonalDashboard && (
             <button
               id="nav-personal-dashboard-link"
@@ -175,15 +190,15 @@ export const OpeningScreen: React.FC<OpeningScreenProps> = ({
         </nav>
 
         {/* Right Action: Permanent CTA & Mobile Drawer Toggle */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
           <button
             id="nav-try-free-btn"
             type="button"
             onClick={() => onOpenFunnel?.()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl text-xs sm:text-sm font-extrabold tracking-wide text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all shadow-md shadow-[#1B3E09]/20 cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:px-4 sm:py-2 rounded-xl text-xs sm:text-sm font-extrabold tracking-wide text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white active:scale-[0.98] transition-all shadow-md shadow-[#1B3E09]/20 cursor-pointer shrink-0 min-h-[38px] sm:min-h-[42px] whitespace-nowrap"
           >
             <span style={{ fontFamily: "'Playfair Display', Georgia, serif" }}>Start Free Trial</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="w-3.5 h-3.5 shrink-0" />
           </button>
 
           {/* Mobile Menu Button - opens sliding side drawer */}
@@ -191,7 +206,7 @@ export const OpeningScreen: React.FC<OpeningScreenProps> = ({
             id="mobile-menu-toggle"
             type="button"
             onClick={() => setMobileMenuOpen(true)}
-            className="md:hidden p-1.5 sm:p-2 rounded-xl text-[#1B3E09] hover:bg-[#EBF3EC] border border-[#1B3E09]/[0.08] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+            className="md:hidden w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl text-[#1B3E09] hover:bg-[#EBF3EC] border border-[#1B3E09]/[0.08] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
             aria-label="Open navigation menu"
           >
             <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -282,6 +297,25 @@ export const OpeningScreen: React.FC<OpeningScreenProps> = ({
                 <ChevronRight className="w-4 h-4 text-[#1B3E09]/30 group-hover:text-[#1B3E09] group-hover:translate-x-0.5 transition-all" />
               </a>
 
+              {onOpenAcademy && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeDrawer();
+                    onOpenAcademy('library');
+                  }}
+                  className="flex items-center justify-between px-3 py-3 rounded-2xl hover:bg-[#EBF3EC]/40 text-[#1B3E09] transition-all group w-full text-left cursor-pointer"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-[#EBF3EC]/60 group-hover:bg-[#EBF3EC] text-[#1B3E09] flex items-center justify-center transition-colors">
+                      <BookOpen className="w-4 h-4" />
+                    </div>
+                    <span className="text-sm font-extrabold">Nutrition Academy</span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#1B3E09]/30 group-hover:text-[#1B3E09] group-hover:translate-x-0.5 transition-all" />
+                </button>
+              )}
+
               {onOpenPersonalDashboard && (
                 <button
                   type="button"
@@ -320,26 +354,55 @@ export const OpeningScreen: React.FC<OpeningScreenProps> = ({
         </div>
       </div>
 
-      {/* Top Flexible Spacer: Balances vertical height from header */}
-      <div className="flex-1 min-h-[60px] sm:min-h-[80px] pointer-events-none" />
+      {/* Top Flexible Spacer: Compact spacing pushing content higher up */}
+      <div className="flex-initial min-h-[12px] sm:min-h-[24px] pointer-events-none" />
 
-      {/* Center Content Section: Headline & CTA Buttons right in the middle of the screen */}
-      <div className="w-full px-5 sm:px-8 text-center z-20 max-w-4xl mx-auto my-auto py-2">
+      {/* Center Content Section: New Logo Banner Artwork + Headline & CTA Buttons */}
+      <div className="w-full px-5 sm:px-8 text-center z-20 max-w-4xl mx-auto my-auto py-1 sm:py-2 flex flex-col items-center">
+        {/* New Brand Logo Banner Artwork: Glides gently upwards away from text, ensuring it never covers the headline */}
+        <div
+          className="mx-auto -mt-2 sm:-mt-6 mb-3 sm:mb-4 flex items-center justify-center transition-transform duration-75 ease-out will-change-transform pointer-events-none select-none"
+          style={{
+            width: 'min(340px, 88vw)',
+            height: 'clamp(115px, 20vh, 160px)',
+            transform: `translateY(-${Math.min(scrollY * 0.22, 60)}px) scale(${Math.max(0.92, 1 - scrollY * 0.0003)})`,
+            opacity: Math.max(0, 1 - scrollY / 300),
+          }}
+        >
+          <img
+            src="/assets/aistudio/image_126d9b35.png"
+            alt="Fit by Macro"
+            className="w-full h-full object-contain drop-shadow-[0_8px_30px_rgba(27,62,9,0.08)] select-none pointer-events-none"
+            loading="eager"
+          />
+        </div>
+
         {/* Headline */}
         <h1
-          className="text-2xl sm:text-3xl md:text-5xl font-black tracking-tight text-white leading-tight max-w-2xl mx-auto drop-shadow-[0_2px_12px_rgba(0,0,0,0.8)]"
+          className="relative z-10 text-2xl sm:text-3xl md:text-5xl font-black tracking-tight text-[#1B3E09] leading-tight max-w-2xl mx-auto"
           style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
         >
           Mindful food choices today<br className="hidden sm:inline" /> Lasting change for years
         </h1>
 
-        {/* Dual CTA Buttons Side-by-Side */}
-        <div className="mt-4 sm:mt-5 flex flex-row items-center justify-center gap-3 sm:gap-4 flex-wrap">
+        {/* Subtitle */}
+        <p
+          className="mt-2.5 sm:mt-3 text-sm sm:text-base md:text-lg font-semibold text-[#1B3E09]/80 max-w-xl mx-auto leading-relaxed transition-all duration-100 ease-out will-change-transform"
+          style={{
+            transform: `translateY(-${Math.min(scrollY * 0.14, 30)}px)`,
+            opacity: Math.max(0.7, 1 - scrollY * 0.001),
+          }}
+        >
+          Effortless nutrition and macro tracking through WhatsApp & Telegram. Just snap a photo, speak, or type.
+        </p>
+
+        {/* Dual CTA Buttons Side-by-Side: Responsive layout with prominent primary action */}
+        <div className="mt-4 sm:mt-5 flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-4 w-full max-w-md mx-auto">
           <button
             id="opening-calculate-macros-btn"
             type="button"
             onClick={handleScrollToRegistration}
-            className="px-5 py-2.5 sm:px-6 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold tracking-wide text-[#EBF3EC] bg-[#1B3E09]/95 hover:bg-[#2A5C14] hover:text-white border border-[#A8C9B0]/40 backdrop-blur-md shadow-md shadow-black/30 hover:shadow-black/50 transition-all transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer inline-flex items-center justify-center"
+            className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 sm:px-7 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold tracking-wide text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white border border-[#1B3E09]/20 shadow-md shadow-[#1B3E09]/20 hover:shadow-lg transition-all transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer inline-flex items-center justify-center text-center"
             style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
           >
             Calculate My Macros
@@ -349,7 +412,7 @@ export const OpeningScreen: React.FC<OpeningScreenProps> = ({
             id="opening-what-youll-get-btn"
             type="button"
             onClick={handleScrollToWhatYoullGet}
-            className="px-5 py-2.5 sm:px-6 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold tracking-wide text-white bg-black/45 hover:bg-black/65 border border-white/30 hover:border-white/60 backdrop-blur-md shadow-md shadow-black/30 hover:shadow-black/50 transition-all transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer inline-flex items-center justify-center"
+            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 sm:px-6 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold tracking-wide text-[#1B3E09] bg-white/90 hover:bg-[#EBF3EC] border border-[#1B3E09]/20 shadow-xs hover:shadow-md transition-all transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer inline-flex items-center justify-center text-center"
             style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
           >
             What You'll Get
@@ -357,16 +420,16 @@ export const OpeningScreen: React.FC<OpeningScreenProps> = ({
         </div>
       </div>
 
-      {/* Bottom Flexible Spacer: Pushes explore chevron to bottom while maintaining perfect center */}
-      <div className="flex-1 min-h-[60px] sm:min-h-[80px] flex items-end justify-center z-20 pb-5 sm:pb-7">
+      {/* Bottom Spacer: Compact empty space with clean explore chevron */}
+      <div className="flex-initial pt-1 pb-3 sm:pb-4 flex items-end justify-center z-20">
         <button
           type="button"
           onClick={onExplore}
-          className="group inline-flex flex-col items-center gap-1.5 text-[#D4E8D8] hover:text-white transition-all cursor-pointer"
+          className="group inline-flex flex-col items-center gap-1 text-[#1B3E09]/70 hover:text-[#1B3E09] transition-all cursor-pointer"
           aria-label="Swipe down to explore the website"
         >
-          <div className="w-8 h-8 rounded-full bg-black/40 backdrop-blur-xs border border-white/25 flex items-center justify-center group-hover:bg-[#1B3E09]/70 group-hover:border-[#A8C9B0] transition-all animate-bounce shadow-md">
-            <ChevronDown className="w-4 h-4 text-white group-hover:scale-110 transition-transform" />
+          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/90 backdrop-blur-xs border border-[#1B3E09]/15 flex items-center justify-center group-hover:bg-[#1B3E09] group-hover:text-white transition-all animate-bounce shadow-xs">
+            <ChevronDown className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#1B3E09] group-hover:text-white group-hover:scale-110 transition-transform" />
           </div>
         </button>
       </div>

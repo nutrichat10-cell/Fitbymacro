@@ -66,28 +66,28 @@ export const FaqSection: React.FC<FaqSectionProps> = ({ onOpenFunnel: _onOpenFun
                   <button
                     type="button"
                     onClick={() => toggleFaq(item.id)}
-                    className="w-full px-6 py-5 text-left flex items-center justify-between gap-4 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1B3E09]/20"
+                    className="w-full px-4 py-4 sm:px-6 sm:py-5 text-left flex items-center justify-between gap-3 sm:gap-4 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1B3E09]/20"
                     aria-expanded={isOpen}
                     aria-controls={`faq-answer-${item.id}`}
                   >
-                    <span className="font-extrabold text-[#1B3E09] text-base sm:text-lg leading-snug">
+                    <span className="font-extrabold text-[#1B3E09] text-sm sm:text-lg leading-snug">
                       {item.question}
                     </span>
                     <div
-                      className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-transform duration-250 ease-out ${
+                      className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center shrink-0 transition-transform duration-250 ease-out ${
                         isOpen
                           ? 'bg-[#1B3E09] text-[#EBF3EC] rotate-180'
                           : 'bg-[#EBF3EC] text-[#1B3E09]'
                       }`}
                     >
-                      <ChevronDown className="w-4 h-4" />
+                      <ChevronDown className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </div>
                   </button>
 
                   {isOpen && (
                     <div
                       id={`faq-answer-${item.id}`}
-                      className="px-6 pb-6 text-sm sm:text-base text-[#1B3E09]/80 leading-relaxed border-t border-[#1B3E09]/[0.06] pt-3.5 font-normal animate-slide-down-smooth"
+                      className="px-4 pb-5 sm:px-6 sm:pb-6 text-xs sm:text-base text-[#1B3E09]/80 leading-relaxed border-t border-[#1B3E09]/[0.06] pt-3.5 font-normal animate-slide-down-smooth"
                     >
                       {item.answer}
                     </div>

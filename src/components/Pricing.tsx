@@ -88,36 +88,36 @@ export const Pricing: React.FC<PricingProps> = ({ onOpenFunnel }) => {
           {/* CSS selector 1: Georgia font applied directly, with gentle hover elevation & soft shadow */}
           <div
             style={{ fontFamily: 'Georgia, serif' }}
-            className="rounded-[32px] sm:rounded-[36px] bg-gradient-to-b from-white via-white to-[#F9FBF9] border border-[#1B3E09]/15 p-6 sm:p-9 md:p-10 shadow-[0_22px_60px_-15px_rgba(27,62,9,0.08),0_4px_16px_rgba(27,62,9,0.03)] relative overflow-hidden transition-all duration-300 ease-out hover:border-[#1B3E09]/30 hover:shadow-[0_28px_70px_-15px_rgba(27,62,9,0.13)] hover:-translate-y-1"
+            className="rounded-2xl sm:rounded-[36px] bg-gradient-to-b from-white via-white to-[#F9FBF9] border border-[#1B3E09]/15 p-4 sm:p-8 md:p-10 shadow-[0_22px_60px_-15px_rgba(27,62,9,0.08),0_4px_16px_rgba(27,62,9,0.03)] relative overflow-hidden transition-all duration-300 ease-out hover:border-[#1B3E09]/30 hover:shadow-[0_28px_70px_-15px_rgba(27,62,9,0.13)] hover:-translate-y-1"
           >
             {/* Subtle decorative leaf accent */}
             <div className="absolute -top-12 -right-12 w-48 h-48 bg-[#EBF3EC]/40 rounded-full blur-2xl pointer-events-none" />
 
             {/* Top Bar: Plan Tag & Free Trial Badge */}
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-6 relative z-10">
-              <div className="inline-flex items-center gap-2 bg-[#EBF3EC] px-3.5 py-1.5 rounded-full border border-[#1B3E09]/[0.08] transition-all duration-200 hover:bg-[#EBF3EC]/90 hover:scale-[1.02]">
-                <span className="w-2 h-2 rounded-full bg-[#1B3E09] animate-pulse" />
-                <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-[#1B3E09]">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 mb-5 sm:mb-6 relative z-10">
+              <div className="inline-flex items-center gap-1.5 sm:gap-2 bg-[#EBF3EC] px-3 py-1.5 rounded-full border border-[#1B3E09]/[0.08] transition-all duration-200 hover:bg-[#EBF3EC]/90">
+                <span className="w-2 h-2 rounded-full bg-[#1B3E09] animate-pulse shrink-0" />
+                <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-[#1B3E09]">
                   All-Inclusive Membership
                 </span>
               </div>
-              <span className="px-3.5 py-1.5 rounded-full text-xs font-black uppercase tracking-wider bg-[#1B3E09] text-[#EBF3EC] shadow-xs transition-all duration-200 hover:bg-[#2A5C14] hover:scale-[1.02] cursor-default">
+              <span className="px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-black uppercase tracking-wider bg-[#1B3E09] text-[#EBF3EC] shadow-xs cursor-default">
                 5 Days Free • Zero Risk
               </span>
             </div>
 
             {/* Plan Title & Subtitle */}
-            <div className="relative z-10 mb-6">
-              <h3 className="text-2xl sm:text-3xl font-black text-[#1B3E09] tracking-tight">
+            <div className="relative z-10 mb-5 sm:mb-6">
+              <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-[#1B3E09] tracking-tight leading-snug">
                 WhatsApp & Telegram Nutrition Tracking
               </h3>
-              <p className="text-sm sm:text-base text-[#1B3E09]/75 mt-2 leading-relaxed font-normal">
+              <p className="text-xs sm:text-sm md:text-base text-[#1B3E09]/75 mt-2 leading-relaxed font-normal">
                 Log meals in seconds via photos, voice messages, or text. Receive immediate calorie, protein, carb, and fat breakdowns straight to your chat.
               </p>
             </div>
 
             {/* 2-Stage Pricing Progression: Visual Connected Flow */}
-            <div className="relative z-10 mb-7 p-4 sm:p-5 rounded-2xl bg-[#FAF8F5] border border-[#1B3E09]/10 shadow-inner">
+            <div className="relative z-10 mb-6 sm:mb-7 p-3 sm:p-5 rounded-2xl bg-[#FAF8F5] border border-[#1B3E09]/10 shadow-inner">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 relative">
                 {/* Stage 1: 5 Days Free - Gentle scroll entrance + hover/active tactile response */}
                 <div
@@ -133,7 +133,7 @@ export const Pricing: React.FC<PricingProps> = ({ onOpenFunnel }) => {
                   style={{
                     transitionDelay: isInView ? '140ms' : '0ms',
                   }}
-                  className={`p-4 sm:p-5 rounded-xl bg-white border border-[#1B3E09]/10 shadow-2xs flex flex-col justify-between transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer group hover:-translate-y-1 hover:shadow-xl hover:shadow-[#1B3E09]/10 hover:border-[#1B3E09]/30 active:scale-[0.98] active:translate-y-0 ${
+                  className={`p-3.5 sm:p-5 rounded-xl bg-white border border-[#1B3E09]/10 shadow-2xs flex flex-col justify-between transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer group hover:-translate-y-1 hover:shadow-xl hover:shadow-[#1B3E09]/10 hover:border-[#1B3E09]/30 active:scale-[0.98] active:translate-y-0 ${
                     isInView
                       ? 'opacity-100 translate-y-0 scale-100'
                       : 'opacity-0 translate-y-3.5 scale-[0.98]'
@@ -174,7 +174,7 @@ export const Pricing: React.FC<PricingProps> = ({ onOpenFunnel }) => {
                   style={{
                     transitionDelay: isInView ? '260ms' : '0ms',
                   }}
-                  className={`p-4 sm:p-5 rounded-xl bg-[#EBF3EC]/50 border border-[#1B3E09]/15 shadow-2xs flex flex-col justify-between transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer group hover:-translate-y-1 hover:shadow-xl hover:shadow-[#1B3E09]/15 hover:border-[#1B3E09]/40 hover:bg-[#EBF3EC]/85 active:scale-[0.98] active:translate-y-0 ${
+                  className={`p-3.5 sm:p-5 rounded-xl bg-[#EBF3EC]/50 border border-[#1B3E09]/15 shadow-2xs flex flex-col justify-between transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer group hover:-translate-y-1 hover:shadow-xl hover:shadow-[#1B3E09]/15 hover:border-[#1B3E09]/40 hover:bg-[#EBF3EC]/85 active:scale-[0.98] active:translate-y-0 ${
                     isInView
                       ? 'opacity-100 translate-y-0 scale-100'
                       : 'opacity-0 translate-y-3.5 scale-[0.98]'
@@ -243,10 +243,10 @@ export const Pricing: React.FC<PricingProps> = ({ onOpenFunnel }) => {
                 <button
                   type="button"
                   onClick={onOpenFunnel}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 sm:px-8 sm:py-3 rounded-xl font-extrabold text-xs sm:text-sm text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white shadow-sm hover:shadow-md shadow-[#1B3E09]/15 hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 ease-out cursor-pointer group border border-[#1B3E09]/15 select-none tracking-wide"
+                  className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3 sm:px-8 sm:py-3.5 rounded-xl font-extrabold text-xs sm:text-sm text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white shadow-sm hover:shadow-md shadow-[#1B3E09]/15 hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 ease-out cursor-pointer group border border-[#1B3E09]/15 select-none tracking-wide text-center"
                 >
                   <span>Start Your 5-Day Free Trial</span>
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform duration-200 ease-out" />
+                  <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform duration-200 ease-out shrink-0" />
                 </button>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-[#1B3E09]/65 font-semibold mt-3">

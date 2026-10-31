@@ -6,6 +6,7 @@ import { ScrollReveal } from './ScrollReveal';
 
 interface FooterProps {
   onOpenFunnel: () => void;
+  onOpenAcademy?: (tab?: 'library' | 'tools' | 'ai-understanding') => void;
 }
 
 const legalTabToPath: Record<LegalTab, string> = {
@@ -15,7 +16,7 @@ const legalTabToPath: Record<LegalTab, string> = {
   disclaimer: '/dietary-disclaimer',
 };
 
-export const Footer: React.FC<FooterProps> = ({ onOpenFunnel }) => {
+export const Footer: React.FC<FooterProps> = ({ onOpenFunnel, onOpenAcademy }) => {
   const [isLegalOpen, setIsLegalOpen] = useState<boolean>(false);
   const [activeLegalTab, setActiveLegalTab] = useState<LegalTab>('privacy');
 
@@ -98,7 +99,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFunnel }) => {
   }, []);
 
   return (
-    <footer className="bg-[#F9FBF9] text-[#1B3E09] pt-16 pb-24 md:pb-16 border-t border-[#1B3E09]/[0.06] text-xs">
+    <footer className="bg-[#F9FBF9] text-[#1B3E09] pt-16 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-16 border-t border-[#1B3E09]/[0.06] text-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <ScrollReveal delay={0} distance={18}>
           <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-[#1B3E09]/[0.06]">
@@ -131,10 +132,25 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFunnel }) => {
                 </a>
               </li>
               <li>
-                <a href="#macro-calculator" className="hover:text-[#1B3E09] transition-colors">
-                  BMR Calculator
-                </a>
+                <button
+                  type="button"
+                  onClick={onOpenFunnel}
+                  className="hover:text-[#1B3E09] transition-colors cursor-pointer text-left"
+                >
+                  Macro Calculator
+                </button>
               </li>
+              {onOpenAcademy && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onOpenAcademy('library')}
+                    className="hover:text-[#1B3E09] transition-colors cursor-pointer text-left font-bold text-[#1B3E09]"
+                  >
+                    Nutrition Academy
+                  </button>
+                </li>
+              )}
               <li>
                 <a href="#pricing" className="hover:text-[#1B3E09] transition-colors">
                   Pricing Tiers
@@ -153,16 +169,32 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFunnel }) => {
             </ul>
           </div>
 
-          {/* Col 3: Plan Features */}
+          {/* Col 3: Plan Features & Academy */}
           <div className="md:col-span-2 space-y-3">
             <span className="text-[#1B3E09] font-black uppercase tracking-wider text-xs block">
-              Features
+              Learning & Tools
             </span>
             <ul className="space-y-2 text-[#1B3E09]/80 font-semibold">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onOpenAcademy?.('tools')}
+                  className="hover:text-[#1B3E09] transition-colors cursor-pointer text-left"
+                >
+                  Macro Calculator Tools
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onOpenAcademy?.('ai-understanding')}
+                  className="hover:text-[#1B3E09] transition-colors cursor-pointer text-left"
+                >
+                  AI Meal Understanding
+                </button>
+              </li>
               <li>Photo Macro Recognition</li>
               <li>Voice Note Transcription</li>
-              <li>Daily Target Summaries</li>
-              <li>Restaurant Food Match</li>
               <li>Human Nutritionist Chat</li>
             </ul>
           </div>
@@ -178,7 +210,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFunnel }) => {
             </p>
             <button
               onClick={onOpenFunnel}
-              className="w-full py-2.5 px-3 rounded-xl font-black text-xs text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white transition-all cursor-pointer shadow-md active:scale-[0.98]"
+              className="w-full min-h-[44px] py-2.5 px-3 rounded-xl font-black text-xs text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white transition-all cursor-pointer shadow-md active:scale-[0.98]"
             >
               Start 5-Day Free Trial
             </button>

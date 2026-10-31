@@ -11,6 +11,8 @@ import { PersonalDashboard } from './components/PersonalDashboard';
 import { TokenAccessModal } from './components/TokenAccessModal';
 import { StickyMobileCta } from './components/StickyMobileCta';
 import { Footer } from './components/Footer';
+import { NutritionAcademy } from './components/academy/NutritionAcademy';
+import { NutritionAcademySection } from './components/NutritionAcademySection';
 import { OnboardingData } from './types';
 import { ChevronUp } from 'lucide-react';
 import { handleLegacyUrlToken, getStoredToken, setStoredToken, clearStoredToken } from './services/authApi';
@@ -38,18 +40,21 @@ export function App() {
   const hasLegacyTokenInUrl = typeof window !== 'undefined' && Boolean(new URLSearchParams(window.location.search).get('token'));
   const initialResolvedToken = typeof window !== 'undefined' ? handleLegacyUrlToken() : null;
 
-  // View state: 'landing' | 'login' | 'dashboard'
+  // View state: 'landing' | 'login' | 'dashboard' | 'academy'
   // When opening the website (fitbymacro.com) it defaults to 'landing' starting from the top
-  const [currentView, setCurrentView] = useState<'landing' | 'login' | 'dashboard'>(() => {
+  const [currentView, setCurrentView] = useState<'landing' | 'login' | 'dashboard' | 'academy'>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const view = params.get('view');
       if (hasLegacyTokenInUrl || view === 'dashboard') return 'dashboard';
       if (view === 'login') return 'login';
+      if (view === 'academy' || window.location.hash === '#academy') return 'academy';
       if (view === 'landing') return 'landing';
     }
     return 'landing';
   });
+
+  const [academyInitialTab, setAcademyInitialTab] = useState<'library' | 'tools' | 'ai-understanding'>('library');
 
   // Stored session token state (memory mirror of localStorage, NOT URL)
   const [dashboardToken, setDashboardToken] = useState<string | null>(() => {
@@ -68,8 +73,8 @@ export function App() {
     const params = new URLSearchParams(window.location.search);
     const view = params.get('view');
 
-    // Only when NOT explicitly accessing personal dashboard via ?view=login or ?view=dashboard
-    if (!hasLegacyTokenInUrl && view !== 'login' && view !== 'dashboard') {
+    // Only when NOT explicitly accessing personal dashboard or academy via ?view=login, ?view=dashboard, ?view=academy
+    if (!hasLegacyTokenInUrl && view !== 'login' && view !== 'dashboard' && view !== 'academy') {
       const legalPaths = ['/privacy-policy', '/privacy', '/terms-of-service', '/terms', '/security', '/dietary-disclaimer', '/disclaimer'];
       const isLegalPath = legalPaths.includes(window.location.pathname.toLowerCase());
       const isLegalHash = ['#privacy-policy', '#privacy', '#terms', '#terms-of-service', '#security', '#dietary-disclaimer', '#disclaimer'].includes(window.location.hash.toLowerCase());
@@ -111,6 +116,8 @@ export function App() {
       setDashboardToken(stored);
       if (view === 'login') {
         setCurrentView('login');
+      } else if (view === 'academy') {
+        setCurrentView('academy');
       } else if (view === 'dashboard' || stored) {
         if (view === 'dashboard') {
           setCurrentView('dashboard');
@@ -234,6 +241,18 @@ export function App() {
     }
   };
 
+  const handleOpenAcademy = (tab: 'library' | 'tools' | 'ai-understanding' = 'library') => {
+    setAcademyInitialTab(tab);
+    setCurrentView('academy');
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('view', 'academy');
+      url.hash = '';
+      window.history.pushState({}, '', url.pathname + url.search);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   const handleOpenFunnel = (prefill?: Partial<OnboardingData> | unknown) => {
     // Only set prefilled data if it is a genuine onboarding payload (not a SyntheticEvent or click event)
     if (
@@ -282,6 +301,17 @@ export function App() {
     );
   }
 
+  // 2. Nutrition Academy View (Curriculum, Interactive Tools, AI Meal Understanding)
+  if (currentView === 'academy') {
+    return (
+      <NutritionAcademy
+        initialTab={academyInitialTab}
+        onBackToLanding={handleGoBackToLanding}
+        onOpenFunnel={handleOpenFunnel}
+      />
+    );
+  }
+
   // 3. Main Public Website Landing Page
   return (
     <div className="min-h-screen bg-[#F9FBF9] text-[#1B3E09] flex flex-col selection:bg-[#1B3E09] selection:text-[#EBF3EC]">
@@ -296,6 +326,7 @@ export function App() {
         onExplore={handleScrollToMain}
         onOpenFunnel={handleOpenFunnel}
         onOpenPersonalDashboard={handleOpenLogin}
+        onOpenAcademy={handleOpenAcademy}
       />
 
       {/* Main Landing Page Content */}
@@ -305,6 +336,12 @@ export function App() {
 
         {/* Section 2: Hero Section */}
         <Hero onOpenFunnel={handleOpenFunnel} />
+
+        {/* Section 3: Nutrition Academy Showcase */}
+        <NutritionAcademySection
+          onOpenAcademy={handleOpenAcademy}
+          onOpenFunnel={handleOpenFunnel}
+        />
 
         {/* Section 4: Transparent Pricing */}
         <Pricing onOpenFunnel={handleOpenFunnel} />
@@ -317,7 +354,7 @@ export function App() {
       </main>
 
       {/* Modern Footer */}
-      <Footer onOpenFunnel={handleOpenFunnel} />
+      <Footer onOpenFunnel={handleOpenFunnel} onOpenAcademy={handleOpenAcademy} />
 
       {/* Section I: Interactive Onboarding Funnel Modal */}
       <OnboardingModal
