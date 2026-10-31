@@ -1102,7 +1102,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                   <span>
                     <span className="text-[#1B3E09]/60 font-semibold">Trial:</span>{' '}
                     <span className="text-[#1B3E09]">
-                      Day {trialDayNumber ?? 1} of 5 ({trialDaysRemaining ?? 5}d left)
+                      Day {trialDayNumber ?? 1} of 5
                     </span>
                   </span>
                 ) : (
