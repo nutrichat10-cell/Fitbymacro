@@ -2,17 +2,19 @@
 
 FitByMacro turns a chat message into a nutrition log. Users send a **photo, text or voice note** of their meal to a Telegram bot; **Google Gemini** identifies the foods, estimates portions, calories and macros, and the result is saved and shown on a personal web dashboard.
 
-**Live at [fitbymacro.com](https://fitbymacro.com)**
+**Website: [fitbymacro.com](https://fitbymacro.com)**
 
 > Built end to end by Tal Cohen: product design, backend, AI pipeline, database and UI.
 
 ![FitByMacro dashboard](docs/fitbymacro-dashboard.png)
 
-| Landing page | Mobile dashboard |
+| Chat experience (demo) | Mobile dashboard |
 |---|---|
-| ![Landing page](docs/fitbymacro-landing.png) | ![Mobile dashboard](docs/fitbymacro-dashboard-mobile.png) |
+| <img src="docs/fitbymacro-chat-demo.png" alt="Chat demo" width="320"> | <img src="docs/fitbymacro-dashboard-mobile.png" alt="Mobile dashboard" width="320"> |
 
-<!-- Optional: add a screenshot of a real Telegram chat with the bot as docs/fitbymacro-telegram.png -->
+<sub>The chat image is the interactive demo from the landing page, showing the format of the bot's replies.</sub>
+
+![Landing page](docs/fitbymacro-landing.png)
 
 ## Features
 
@@ -83,4 +85,4 @@ migrations/        Database schema
 
 ## Status
 
-Live at [fitbymacro.com](https://fitbymacro.com), with a 5-day free trial and a $5/month plan.
+Website: [fitbymacro.com](https://fitbymacro.com). Planned pricing: 5-day free trial, then $5/month.
