@@ -46,6 +46,7 @@ export interface OnboardingData {
   email?: string;
   targetDailyCalories?: number;
   targetProteinGrams?: number;
+  subscriptionPlan?: 'monthly' | 'yearly';
 }
 
 export interface PricingPlan {
@@ -128,6 +129,7 @@ export interface UserDashboardData {
     goal?: string | null;
     status?: 'trial' | 'active' | 'pending_payment' | 'expired' | 'canceled';
     trialEndsAt?: string | null;
+    subscriptionPlan?: 'monthly' | 'yearly';
   };
   summary: {
     dailyGoal: number;

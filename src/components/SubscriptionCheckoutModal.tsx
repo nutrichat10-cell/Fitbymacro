@@ -19,6 +19,7 @@ interface SubscriptionCheckoutModalProps {
   userPhone?: string;
   userName?: string;
   userToken?: string;
+  initialPlan?: 'monthly' | 'yearly';
 }
 
 export const SubscriptionCheckoutModal: React.FC<SubscriptionCheckoutModalProps> = ({
@@ -27,11 +28,17 @@ export const SubscriptionCheckoutModal: React.FC<SubscriptionCheckoutModalProps>
   userPhone,
   userName,
   userToken,
+  initialPlan = 'monthly',
 }) => {
+  const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'yearly'>(initialPlan);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
 
   if (!isOpen) return null;
+
+  const isYearly = selectedPlan === 'yearly';
+  const price = isYearly ? 54 : 5;
+  const period = isYearly ? 'year' : 'month';
 
   // Real payment provider URL from environment if configured
   // (e.g., Stripe Payment Link or Lemon Squeezy hosted checkout)
@@ -55,6 +62,7 @@ export const SubscriptionCheckoutModal: React.FC<SubscriptionCheckoutModalProps>
         if (userToken) {
           checkoutUrl.searchParams.set('client_reference_id', userToken);
         }
+        checkoutUrl.searchParams.set('plan', selectedPlan);
         window.location.href = checkoutUrl.toString();
         return;
       }
@@ -67,7 +75,8 @@ export const SubscriptionCheckoutModal: React.FC<SubscriptionCheckoutModalProps>
           ...(userToken ? { Authorization: `Bearer ${userToken}` } : {}),
         },
         body: JSON.stringify({
-          planId: 'monthly_5',
+          planId: isYearly ? 'yearly_54' : 'monthly_5',
+          plan: selectedPlan,
           phone: userPhone,
         }),
       }).catch(() => null);
@@ -124,6 +133,35 @@ export const SubscriptionCheckoutModal: React.FC<SubscriptionCheckoutModalProps>
 
         {/* Modal Body */}
         <div className="p-5 sm:p-6 space-y-5">
+          {/* Plan Switcher Toggle */}
+          <div className="flex items-center justify-between p-1 bg-[#FAF8F5] rounded-2xl border border-[#1B3E09]/15">
+            <button
+              type="button"
+              onClick={() => setSelectedPlan('monthly')}
+              className={`flex-1 py-2 px-3 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                selectedPlan === 'monthly'
+                  ? 'bg-[#1B3E09] text-[#EBF3EC] shadow-xs'
+                  : 'text-[#1B3E09]/70 hover:text-[#1B3E09]'
+              }`}
+            >
+              Monthly ($5/mo)
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedPlan('yearly')}
+              className={`flex-1 py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                selectedPlan === 'yearly'
+                  ? 'bg-[#1B3E09] text-[#EBF3EC] shadow-xs'
+                  : 'text-[#1B3E09]/70 hover:text-[#1B3E09]'
+              }`}
+            >
+              <span>Yearly ($54/yr)</span>
+              <span className="text-[10px] px-1.5 py-0.2 rounded font-extrabold bg-[#EBF3EC] text-[#1B3E09]">
+                Save 10%
+              </span>
+            </button>
+          </div>
+
           {/* Plan Summary Card */}
           <div className="p-5 rounded-2xl bg-gradient-to-br from-[#F9FBF9] to-[#EBF3EC]/40 border-2 border-[#1B3E09]/15 space-y-3">
             <div className="flex items-start justify-between gap-3">
@@ -132,27 +170,34 @@ export const SubscriptionCheckoutModal: React.FC<SubscriptionCheckoutModalProps>
                   Recurring Subscription
                 </span>
                 <h3 className="text-lg font-black text-[#1B3E09] tracking-tight">
-                  FitByMacro Monthly Membership
+                  FitByMacro {isYearly ? 'Yearly' : 'Monthly'} Membership
                 </h3>
               </div>
               <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-[#1B3E09] text-white shrink-0">
-                $5 / mo
+                ${price} / {period}
               </span>
             </div>
 
             {/* Price and billing terms */}
             <div className="pt-2 border-t border-[#1B3E09]/10 flex items-baseline gap-2">
               <span className="text-4xl font-black font-mono text-[#1B3E09] tracking-tight">
-                $5
+                ${price}
               </span>
               <span className="text-xs font-bold text-[#1B3E09]/70 uppercase tracking-wide">
-                / month
+                / {period}
               </span>
+              {isYearly && (
+                <span className="text-xs font-bold text-[#1B3E09]/60">
+                  ($4.50/month equivalent)
+                </span>
+              )}
             </div>
 
             {/* Clear billing statement */}
             <p className="text-xs font-semibold text-[#1B3E09] bg-white px-3.5 py-2.5 rounded-xl border border-[#1B3E09]/10 leading-relaxed">
-              Billed automatically every month until you cancel.
+              {isYearly
+                ? 'Billed automatically every year until you cancel.'
+                : 'Billed automatically every month until you cancel.'}
             </p>
 
             {/* Inclusions */}
@@ -180,19 +225,21 @@ export const SubscriptionCheckoutModal: React.FC<SubscriptionCheckoutModalProps>
           <div className="bg-[#F9FBF9] border border-[#1B3E09]/10 rounded-2xl p-4 space-y-2 text-xs">
             <div className="flex justify-between items-center text-[#1B3E09]/70">
               <span>Due today:</span>
-              <span className="font-mono font-bold text-[#1B3E09]">$5.00</span>
+              <span className="font-mono font-bold text-[#1B3E09]">${price}.00</span>
             </div>
             <div className="flex justify-between items-center text-[#1B3E09]/70">
               <span>Next billing date:</span>
               <span className="font-mono font-bold text-[#1B3E09]">
                 {new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(
-                  new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+                  new Date(Date.now() + (isYearly ? 365 : 30) * 24 * 60 * 60 * 1000)
                 )}
               </span>
             </div>
             <div className="flex justify-between items-center text-[#1B3E09]/70 pt-1 border-t border-[#1B3E09]/5">
               <span>Billing frequency:</span>
-              <span className="font-bold text-[#1B3E09]">Monthly recurring until canceled</span>
+              <span className="font-bold text-[#1B3E09]">
+                {isYearly ? 'Annual' : 'Monthly'} recurring until canceled
+              </span>
             </div>
           </div>
 
@@ -226,7 +273,7 @@ export const SubscriptionCheckoutModal: React.FC<SubscriptionCheckoutModalProps>
             className="w-full py-4 px-5 rounded-2xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-black text-base flex items-center justify-center gap-2 shadow-lg cursor-pointer active:scale-98 transition-all disabled:opacity-60"
           >
             <CreditCard className="w-5 h-5 shrink-0" />
-            <span>{isProcessing ? 'Connecting Checkout...' : 'Subscribe for $5/month'}</span>
+            <span>{isProcessing ? 'Connecting Checkout...' : `Subscribe for $${price}/${period}`}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
 

@@ -10,6 +10,7 @@ import {
   HelpCircle,
   ChevronRight,
   BookOpen,
+  Check,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 
@@ -357,66 +358,65 @@ export const OpeningScreen: React.FC<OpeningScreenProps> = ({
       {/* Top Flexible Spacer: Compact spacing pushing content higher up */}
       <div className="flex-initial min-h-[12px] sm:min-h-[24px] pointer-events-none" />
 
-      {/* Center Content Section: New Logo Banner Artwork + Headline & CTA Buttons */}
-      <div className="w-full px-5 sm:px-8 text-center z-20 max-w-4xl mx-auto my-auto py-1 sm:py-2 flex flex-col items-center">
-        {/* New Brand Logo Banner Artwork: Glides gently upwards away from text, ensuring it never covers the headline */}
-        <div
-          className="mx-auto -mt-2 sm:-mt-6 mb-3 sm:mb-4 flex items-center justify-center transition-transform duration-75 ease-out will-change-transform pointer-events-none select-none"
-          style={{
-            width: 'min(340px, 88vw)',
-            height: 'clamp(115px, 20vh, 160px)',
-            transform: `translateY(-${Math.min(scrollY * 0.22, 60)}px) scale(${Math.max(0.92, 1 - scrollY * 0.0003)})`,
-            opacity: Math.max(0, 1 - scrollY / 300),
-          }}
-        >
-          <img
-            src="/assets/aistudio/image_126d9b35.png"
-            alt="Fit by Macro"
-            className="w-full h-full object-contain drop-shadow-[0_8px_30px_rgba(27,62,9,0.08)] select-none pointer-events-none"
-            loading="eager"
-          />
+      {/* Center Content Section: eyebrow, headline, subtitle, CTAs and trust line */}
+      <div
+        className="w-full px-5 sm:px-8 text-center z-20 max-w-5xl mx-auto my-auto pt-16 sm:pt-20 pb-2 flex flex-col items-center will-change-transform"
+        style={{
+          transform: `translateY(-${Math.min(scrollY * 0.12, 30)}px)`,
+          opacity: Math.max(0, 1 - scrollY / 500),
+        }}
+      >
+        {/* Eyebrow */}
+        <div className="inline-flex items-center gap-2 rounded-full border border-[#1B3E09]/[0.12] bg-white/70 backdrop-blur-sm px-3.5 py-1.5 text-[11px] sm:text-xs font-bold tracking-[0.08em] uppercase text-[#1B3E09]/80 shadow-[0_1px_2px_rgba(27,62,9,0.04)]">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#25D366]" />
+          <span className="sm:hidden">AI nutrition tracking</span>
+          <span className="hidden sm:inline">AI nutrition tracking on WhatsApp &amp; Telegram</span>
         </div>
 
         {/* Headline */}
         <h1
-          className="relative z-10 text-2xl sm:text-3xl md:text-5xl font-black tracking-tight text-[#1B3E09] leading-tight max-w-2xl mx-auto"
+          className="relative z-10 mt-6 sm:mt-7 text-[2rem] leading-[1.08] sm:text-6xl md:text-[4.25rem] font-bold tracking-[-0.02em] text-[#1B3E09] max-w-5xl mx-auto"
           style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
         >
-          Mindful food choices today<br className="hidden sm:inline" /> Lasting change for years
+          <span className="sm:whitespace-nowrap">Mindful food choices today.</span>
+          <span className="block italic font-medium text-[#2F6B1A]">Lasting change for years.</span>
         </h1>
 
         {/* Subtitle */}
-        <p
-          className="mt-2.5 sm:mt-3 text-sm sm:text-base md:text-lg font-semibold text-[#1B3E09]/80 max-w-xl mx-auto leading-relaxed transition-all duration-100 ease-out will-change-transform"
-          style={{
-            transform: `translateY(-${Math.min(scrollY * 0.14, 30)}px)`,
-            opacity: Math.max(0.7, 1 - scrollY * 0.001),
-          }}
-        >
-          Effortless nutrition and macro tracking through WhatsApp & Telegram. Just snap a photo, speak, or type.
+        <p className="mt-5 sm:mt-6 text-base sm:text-lg md:text-xl font-medium text-[#1B3E09]/70 max-w-xl mx-auto leading-relaxed">
+          Snap a photo, send a voice note or type what you ate. Get calories and macros back in seconds, right in your chat.
         </p>
 
-        {/* Dual CTA Buttons Side-by-Side: Responsive layout with prominent primary action */}
-        <div className="mt-4 sm:mt-5 flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-4 w-full max-w-md mx-auto">
+        {/* CTAs */}
+        <div className="mt-8 sm:mt-9 flex flex-col sm:flex-row items-center justify-center gap-3 w-full max-w-md mx-auto">
           <button
             id="opening-calculate-macros-btn"
             type="button"
             onClick={handleScrollToRegistration}
-            className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 sm:px-7 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold tracking-wide text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white border border-[#1B3E09]/20 shadow-md shadow-[#1B3E09]/20 hover:shadow-lg transition-all transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer inline-flex items-center justify-center text-center"
-            style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+            className="group w-full sm:w-auto min-h-[52px] px-7 rounded-xl text-[15px] font-bold text-white bg-[#1B3E09] hover:bg-[#244F0F] shadow-[0_8px_24px_-8px_rgba(27,62,9,0.45)] hover:shadow-[0_12px_28px_-8px_rgba(27,62,9,0.5)] transition-all active:scale-[0.98] cursor-pointer inline-flex items-center justify-center gap-2"
           >
             Calculate My Macros
+            <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
           </button>
 
           <button
             id="opening-what-youll-get-btn"
             type="button"
             onClick={handleScrollToWhatYoullGet}
-            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 sm:px-6 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold tracking-wide text-[#1B3E09] bg-white/90 hover:bg-[#EBF3EC] border border-[#1B3E09]/20 shadow-xs hover:shadow-md transition-all transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer inline-flex items-center justify-center text-center"
-            style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+            className="w-full sm:w-auto min-h-[52px] px-7 rounded-xl text-[15px] font-bold text-[#1B3E09] bg-white/80 backdrop-blur-sm hover:bg-white border border-[#1B3E09]/15 hover:border-[#1B3E09]/30 transition-all active:scale-[0.98] cursor-pointer inline-flex items-center justify-center"
           >
-            What You'll Get
+            See How It Works
           </button>
+        </div>
+
+        {/* Trust line */}
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[13px] font-semibold text-[#1B3E09]/60">
+          {['5-day free trial', 'No credit card', 'Cancel anytime'].map((item) => (
+            <span key={item} className="inline-flex items-center gap-1.5">
+              <Check className="w-3.5 h-3.5 text-[#2F6B1A]" strokeWidth={3} />
+              {item}
+            </span>
+          ))}
         </div>
       </div>
 
@@ -428,7 +428,7 @@ export const OpeningScreen: React.FC<OpeningScreenProps> = ({
           className="group inline-flex flex-col items-center gap-1 text-[#1B3E09]/70 hover:text-[#1B3E09] transition-all cursor-pointer"
           aria-label="Swipe down to explore the website"
         >
-          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/90 backdrop-blur-xs border border-[#1B3E09]/15 flex items-center justify-center group-hover:bg-[#1B3E09] group-hover:text-white transition-all animate-bounce shadow-xs">
+          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/90 backdrop-blur-xs border border-[#1B3E09]/15 flex items-center justify-center group-hover:bg-[#1B3E09] group-hover:text-white transition-all shadow-xs">
             <ChevronDown className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#1B3E09] group-hover:text-white group-hover:scale-110 transition-transform" />
           </div>
         </button>

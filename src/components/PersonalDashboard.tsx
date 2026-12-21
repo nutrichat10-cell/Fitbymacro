@@ -99,6 +99,8 @@ export interface UserDashboardData {
     telegram_chat_id?: string | number;
     status?: 'trial' | 'active' | 'pending_payment' | 'expired' | 'canceled';
     trialEndsAt?: string | null;
+    subscriptionPlan?: 'monthly' | 'yearly';
+    subscription_plan?: 'monthly' | 'yearly';
   };
   nutritionTargets: {
     calories: number;
@@ -263,6 +265,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
 
   // Subscription checkout modal state
   const [checkoutModalOpen, setCheckoutModalOpen] = useState<boolean>(false);
+  const [checkoutPlan, setCheckoutPlan] = useState<'monthly' | 'yearly'>('monthly');
   const [entitlement, setEntitlement] = useState<UserEntitlement | null>(null);
 
   // -----------------------------------------------------------------------
@@ -973,6 +976,13 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
     dashboardData && !isAccessAllowed
   );
 
+  const userSubscriptionPlan: 'monthly' | 'yearly' =
+    (user as any)?.subscriptionPlan ||
+    (user as any)?.subscription_plan ||
+    (typeof window !== 'undefined' ? (localStorage.getItem('fitbymacro_user_subscription_plan') as any) : null) ||
+    checkoutPlan ||
+    'monthly';
+
   // Explicit nutrition target handling:
   // Server returns targets in dashboardData.nutritionTargets or dashboardData.summary.
   // Explicitly distinguish between positive targets and missing/zero targets.
@@ -1108,6 +1118,15 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
                 ) : (
                   <span className="text-amber-800 font-bold">Trial Expired</span>
                 )}
+              </div>
+
+              {/* Authenticated Subscription Option Badge */}
+              <div className="flex items-center gap-2 bg-[#F9FBF9] border border-[#1B3E09]/10 px-3.5 py-2 rounded-2xl text-xs font-bold text-[#1B3E09]">
+                <CreditCard className="w-3.5 h-3.5 text-[#1B3E09]/60 shrink-0" />
+                <span className="text-[#1B3E09]/60 font-semibold">Billing:</span>
+                <span className="text-[#1B3E09]">
+                  {userSubscriptionPlan === 'yearly' ? 'Yearly ($54/yr)' : 'Monthly ($5/mo)'}
+                </span>
               </div>
 
               {/* Connected Platform Sync Indicator */}
@@ -1541,32 +1560,88 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
               </p>
             </div>
 
-            {/* Single $5/month Subscription Card */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-[#F9FBF9] border-2 border-[#1B3E09]/15 text-left space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-[#1B3E09]/60 block">
-                    Full Access Plan
+            {/* Plan Selector: Monthly vs Yearly */}
+            <div className="grid grid-cols-2 gap-3 text-left">
+              {/* Monthly Plan Card */}
+              <div
+                onClick={() => setCheckoutPlan('monthly')}
+                className={`p-3.5 sm:p-4 rounded-2xl border-2 cursor-pointer transition-all ${
+                  checkoutPlan === 'monthly'
+                    ? 'border-[#1B3E09] bg-[#EBF3EC]/50 shadow-sm'
+                    : 'border-[#1B3E09]/15 bg-[#F9FBF9] hover:border-[#1B3E09]/40'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-[#1B3E09]/60">
+                    Monthly Plan
                   </span>
-                  <h4 className="text-base font-black text-[#1B3E09] tracking-tight">
-                    Monthly Membership
-                  </h4>
+                  <div
+                    className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                      checkoutPlan === 'monthly'
+                        ? 'border-[#1B3E09] bg-[#1B3E09]'
+                        : 'border-[#1B3E09]/30 bg-white'
+                    }`}
+                  >
+                    {checkoutPlan === 'monthly' && (
+                      <div className="w-1.5 h-1.5 rounded-full bg-white" />
+                    )}
+                  </div>
                 </div>
-                <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-[#1B3E09] text-white shrink-0">
-                  $5 / mo
-                </span>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-2xl font-black font-mono text-[#1B3E09]">$5</span>
+                  <span className="text-[11px] font-bold text-[#1B3E09]/70">/mo</span>
+                </div>
+                <p className="text-[10px] text-[#1B3E09]/70 mt-1">
+                  Recurring monthly billing. Cancel anytime.
+                </p>
               </div>
 
-              <div className="flex items-baseline gap-2 pt-2 border-t border-[#1B3E09]/10">
-                <span className="text-3xl sm:text-4xl font-black font-mono text-[#1B3E09]">$5</span>
-                <span className="text-xs font-bold text-[#1B3E09]/70 uppercase tracking-wide">/ month</span>
+              {/* Yearly Plan Card */}
+              <div
+                onClick={() => setCheckoutPlan('yearly')}
+                className={`relative p-3.5 sm:p-4 rounded-2xl border-2 cursor-pointer transition-all ${
+                  checkoutPlan === 'yearly'
+                    ? 'border-[#1B3E09] bg-[#EBF3EC]/50 shadow-sm'
+                    : 'border-[#1B3E09]/15 bg-[#F9FBF9] hover:border-[#1B3E09]/40'
+                }`}
+              >
+                <div className="absolute -top-2.5 right-2 px-2 py-0.5 rounded-full bg-[#1B3E09] text-white text-[9px] font-black uppercase tracking-wider shadow-xs">
+                  Save 10%
+                </div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-[#1B3E09]/60">
+                    Yearly Plan
+                  </span>
+                  <div
+                    className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                      checkoutPlan === 'yearly'
+                        ? 'border-[#1B3E09] bg-[#1B3E09]'
+                        : 'border-[#1B3E09]/30 bg-white'
+                    }`}
+                  >
+                    {checkoutPlan === 'yearly' && (
+                      <div className="w-1.5 h-1.5 rounded-full bg-white" />
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-2xl font-black font-mono text-[#1B3E09]">$54</span>
+                  <span className="text-[11px] font-bold text-[#1B3E09]/70">/yr</span>
+                </div>
+                <p className="text-[10px] text-[#1B3E09]/70 mt-1">
+                  Recurring annual billing. Cancel anytime.
+                </p>
               </div>
+            </div>
 
-              <p className="text-xs font-semibold text-[#1B3E09] bg-white px-3 py-2 rounded-xl border border-[#1B3E09]/10 leading-relaxed">
-                Billed automatically every month until you cancel.
+            {/* Recurring Billing Explanation */}
+            <div className="p-3.5 rounded-2xl bg-[#F9FBF9] border border-[#1B3E09]/10 text-left space-y-1.5">
+              <p className="text-xs font-semibold text-[#1B3E09] leading-relaxed">
+                {checkoutPlan === 'yearly'
+                  ? 'Billed automatically as $54 per year until you cancel.'
+                  : 'Billed automatically as $5 per month until you cancel.'}
               </p>
-
-              <div className="space-y-1.5 text-xs text-[#1B3E09]/80 font-medium pt-1">
+              <div className="space-y-1 text-xs text-[#1B3E09]/80 font-medium">
                 <div className="flex items-center gap-2">
                   <Check className="w-3.5 h-3.5 text-[#1B3E09] shrink-0 stroke-[2.5]" />
                   <span>Instant food logging via photo, audio, and text</span>
@@ -1589,7 +1664,11 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
               className="w-full py-4 px-5 rounded-2xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-black text-base flex items-center justify-center gap-2 shadow-lg cursor-pointer active:scale-98 transition-all"
             >
               <CreditCard className="w-5 h-5 shrink-0" />
-              <span>Subscribe for $5/month</span>
+              <span>
+                {checkoutPlan === 'yearly'
+                  ? 'Subscribe for $54/year'
+                  : 'Subscribe for $5/month'}
+              </span>
               <ArrowRight className="w-4 h-4" />
             </button>
 
@@ -1610,6 +1689,7 @@ export const PersonalDashboard: React.FC<PersonalDashboardProps> = ({
       <SubscriptionCheckoutModal
         isOpen={checkoutModalOpen}
         onClose={() => setCheckoutModalOpen(false)}
+        initialPlan={checkoutPlan}
         userPhone={dashboardData?.user?.phoneNumber || submittedPhone}
         userName={dashboardData?.user?.name || dashboardData?.user?.firstName}
         userToken={activeToken}

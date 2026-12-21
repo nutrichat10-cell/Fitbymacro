@@ -562,6 +562,7 @@ export interface DatabaseUser {
   telegram_from_id?: string | number | null;
   telegram_username?: string | null;
   timezone?: string | null;
+  subscription_plan?: 'monthly' | 'yearly' | null;
   updated_at?: Date;
 }
 
@@ -573,6 +574,7 @@ export interface DbUserRow {
   is_verified: boolean;
   trial_ends_at: Date | string;
   subscription_started_at: Date | string | null;
+  subscription_plan?: string | null;
   otp_code_hash: string | null;
   otp_expires_at: Date | string | null;
   otp_attempts: number;
@@ -647,6 +649,7 @@ export function mapDbRowToUser(row: DbUserRow): DatabaseUser {
     is_verified: Boolean(row.is_verified),
     trial_ends_at: new Date(row.trial_ends_at),
     subscription_started_at: row.subscription_started_at ? new Date(row.subscription_started_at) : null,
+    subscription_plan: (row.subscription_plan === 'yearly' ? 'yearly' : 'monthly'),
     otp_code_hash: row.otp_code_hash,
     otp_expires_at: row.otp_expires_at ? new Date(row.otp_expires_at) : null,
     otp_attempts: Number(row.otp_attempts) || 0,
@@ -2548,6 +2551,12 @@ async function startServer() {
         user.otp_channel = validVerifyChannel;
       }
 
+      // Persist chosen subscription plan (monthly vs yearly) on account
+      const planCandidate = profile?.subscriptionPlan || req.body?.subscriptionPlan || req.body?.plan;
+      const validSubscriptionPlan: 'monthly' | 'yearly' = planCandidate === 'yearly' ? 'yearly' : 'monthly';
+      await query('UPDATE users SET subscription_plan = $1 WHERE id = $2', [validSubscriptionPlan, user.id]).catch(() => {});
+      user.subscription_plan = validSubscriptionPlan;
+
       // Synchronize in usersStore without resetting trial for returning users
       const existingInStore = usersStore.get(targetPhone) || (existingUser ? usersStore.get(existingUser.phone_number) : undefined);
       usersStore.set(user.phone_number, {
@@ -2558,6 +2567,7 @@ async function startServer() {
         trial_ends_at: isAlreadyVerified ? existingUser.trial_ends_at : trialEndsAt,
         status: isAlreadyVerified ? existingUser.status : 'trial',
         subscription_started_at: isAlreadyVerified ? existingUser.subscription_started_at : null,
+        subscription_plan: validSubscriptionPlan,
         verification_code: undefined,
         is_verified: true,
         telegram_chat_id: existingInStore?.telegram_chat_id || undefined,
@@ -3055,6 +3065,7 @@ async function startServer() {
           name: user.name,
           phone: user.phone_number,
           status: user.status,
+          subscriptionPlan: user.subscription_plan || 'monthly',
           trialEndsAt: user.trial_ends_at ? (typeof user.trial_ends_at === 'string' ? user.trial_ends_at : user.trial_ends_at.toISOString()) : null,
           timezone: user.timezone || null,
         },
@@ -3062,6 +3073,7 @@ async function startServer() {
           allowed,
           reason: isSubscribed ? 'subscription_active' : (isTrialActive ? 'trial_active' : 'trial_expired'),
           status: user.status,
+          plan: user.subscription_plan || 'monthly',
         },
       });
     } catch (err: any) {
@@ -3147,6 +3159,14 @@ async function startServer() {
         },
       });
       userId = user.id;
+
+      // Save subscription plan selection to user record
+      const selectedPlan = (req.body?.subscriptionPlan === 'yearly' || req.body?.plan === 'yearly') ? 'yearly' : 'monthly';
+      await query('UPDATE users SET subscription_plan = $1 WHERE id = $2', [selectedPlan, userId]).catch(() => {});
+      if (usersStore.has(cleanPhone)) {
+        const u = usersStore.get(cleanPhone)!;
+        u.subscription_plan = selectedPlan;
+      }
 
       // Save nutrition profile to Neon PostgreSQL
       await saveNutritionProfileToDb(userId, {
@@ -3263,6 +3283,38 @@ async function startServer() {
       success: true,
       token: tokenSlug,
       data: newPayload,
+    });
+  });
+
+  /**
+   * POST /api/billing/create-checkout-session
+   * Handles recurring subscription checkout setup for Monthly ($5/mo) and Yearly ($54/yr)
+   */
+  app.post('/api/billing/create-checkout-session', async (req: Request, res: Response) => {
+    const { planId, plan: requestedPlan, phone: billingPhone } = req.body || {};
+    const isYearly = planId === 'yearly_54' || planId === 'yearly' || requestedPlan === 'yearly';
+    const amount = isYearly ? 54 : 5;
+    const interval = isYearly ? 'year' : 'month';
+
+    const stripeLink = (process.env.VITE_STRIPE_PAYMENT_LINK || process.env.STRIPE_PAYMENT_LINK || '').trim();
+    if (stripeLink) {
+      try {
+        const url = new URL(stripeLink);
+        if (billingPhone) url.searchParams.set('prefilled_phone_number', billingPhone);
+        url.searchParams.set('interval', interval);
+        return res.status(200).json({ success: true, checkoutUrl: url.toString() });
+      } catch {
+        // fallback
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      amount,
+      interval,
+      plan: isYearly ? 'yearly' : 'monthly',
+      trialDays: 5,
+      message: `Automatic ${interval}ly subscription plan ($${amount}/${interval}) selected. Recurring billing initiates automatically after your 5-day free trial.`,
     });
   });
 

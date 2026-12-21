@@ -262,6 +262,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [authoritativeRegisteredName, setAuthoritativeRegisteredName] = useState<string>('');
   const [checkoutModalOpen, setCheckoutModalOpen] = useState<boolean>(false);
 
+  // Subscription Plan Selection: 'monthly' ($5/mo) vs 'yearly' ($54/yr)
+  const [subscriptionPlan, setSubscriptionPlan] = useState<'monthly' | 'yearly'>('monthly');
+
   // Dedicated input refs for instant typing & accessibility
   const ageInputRef = useRef<HTMLInputElement>(null);
   const heightInputRef = useRef<HTMLInputElement>(null);
@@ -319,6 +322,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             setPhoneCountryCode(initialData.phoneCountryCode);
             const found = COUNTRIES.find((c) => c.dialCode === initialData.phoneCountryCode);
             if (found) setPhoneCountryIso(found.iso);
+          }
+          if (initialData.subscriptionPlan === 'yearly' || initialData.subscriptionPlan === 'monthly') {
+            setSubscriptionPlan(initialData.subscriptionPlan);
           }
         }
       }
@@ -490,6 +496,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           progressRateKgPerWeek,
           weightLossPace: `${progressRateKgPerWeek} kg/week`,
           goalPace: `${progressRateKgPerWeek} kg/week`,
+          subscriptionPlan,
         },
       });
 
@@ -506,6 +513,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
       setStoredToken(token);
       setUserToken(token);
+      try {
+        localStorage.setItem('fitbymacro_user_subscription_plan', subscriptionPlan);
+      } catch {
+        // storage fallback
+      }
       setAuthSuccess(true);
 
       // Account verified and confirmed by real backend
@@ -1619,6 +1631,68 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </div>
               </div>
 
+              {/* Subscription Plan Selection before starting trial */}
+              <div className="pt-2 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#1B3E09]/80 block">
+                    Choose Your Subscription Plan
+                  </span>
+                  <span className="text-[11px] font-black uppercase text-[#1B3E09] bg-[#EBF3EC] px-2 py-0.5 rounded-md">
+                    5-Day Free Trial
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setSubscriptionPlan('monthly')}
+                    className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex flex-col justify-between ${
+                      subscriptionPlan === 'monthly'
+                        ? 'border-[#1B3E09] bg-[#EBF3EC]/40 shadow-xs ring-1 ring-[#1B3E09]/20'
+                        : 'border-[#1B3E09]/15 bg-white hover:bg-[#F9FBF9]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-[#1B3E09]">Monthly Plan</span>
+                      <span className="text-[10px] font-bold text-[#1B3E09]/60">5d Free</span>
+                    </div>
+                    <div className="mt-1">
+                      <div className="text-lg font-black font-mono text-[#1B3E09]">
+                        $5<span className="text-[11px] font-normal text-[#1B3E09]/70">/mo</span>
+                      </div>
+                      <div className="text-[10px] text-[#1B3E09]/70">Recurring monthly</div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSubscriptionPlan('yearly')}
+                    className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex flex-col justify-between relative ${
+                      subscriptionPlan === 'yearly'
+                        ? 'border-[#1B3E09] bg-[#EBF3EC]/40 shadow-xs ring-1 ring-[#1B3E09]/20'
+                        : 'border-[#1B3E09]/15 bg-white hover:bg-[#F9FBF9]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-[#1B3E09]">Yearly Plan</span>
+                      <span className="text-[9px] font-black uppercase bg-[#1B3E09] text-[#EBF3EC] px-1.5 py-0.5 rounded">
+                        Save 10%
+                      </span>
+                    </div>
+                    <div className="mt-1">
+                      <div className="text-lg font-black font-mono text-[#1B3E09]">
+                        $54<span className="text-[11px] font-normal text-[#1B3E09]/70">/yr</span>
+                      </div>
+                      <div className="text-[10px] text-[#1B3E09]/70">$4.50/mo equivalent</div>
+                    </div>
+                  </button>
+                </div>
+
+                <p className="text-[11px] text-[#1B3E09]/70 leading-relaxed bg-[#FAF8F5] p-2.5 rounded-xl border border-[#1B3E09]/10">
+                  5-day free trial applies to both options. At the end of your 5-day trial, automatic billing continues according to your selected plan (<strong>{subscriptionPlan === 'monthly' ? '$5/month' : '$54/year'}</strong>) until you cancel. Cancel anytime with 1 tap.
+                </p>
+              </div>
+
               <div className="bg-[#EBF3EC] rounded-2xl p-3 flex items-center gap-2.5 text-xs text-[#1B3E09]/80">
                 <ShieldCheck className="w-4 h-4 text-[#1B3E09] shrink-0" />
                 <span>
@@ -1936,6 +2010,23 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         </span>
                       </div>
                     </div>
+
+                    {/* Selected Subscription Plan Confirmation */}
+                    <div className="bg-[#FAF8F5] border border-[#1B3E09]/10 rounded-2xl p-3 text-xs text-[#1B3E09] space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold uppercase tracking-wider text-[10px] text-[#1B3E09]/70">
+                          Selected Plan:
+                        </span>
+                        <span className="font-black text-[#1B3E09] bg-[#EBF3EC] px-2 py-0.5 rounded-md">
+                          {subscriptionPlan === 'yearly' ? 'Yearly Plan ($54/year)' : 'Monthly Plan ($5/month)'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#1B3E09]/75 leading-relaxed">
+                        {subscriptionPlan === 'yearly'
+                          ? 'Automatic recurring annual billing ($54/yr) begins after your 5-day free trial. Cancel anytime with 1 tap.'
+                          : 'Automatic recurring monthly billing ($5/mo) begins after your 5-day free trial. Cancel anytime with 1 tap.'}
+                      </p>
+                    </div>
                   </div>
 
                   {/* Personalized Macro Targets Card */}
@@ -2035,8 +2126,36 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     </p>
                   </div>
 
-                  {/* Plan Selection Screen: Single $5/month subscription */}
+                  {/* Plan Selection Screen: Monthly vs Yearly */}
                   <div className="space-y-3">
+                    <div className="flex items-center justify-between p-1 bg-[#FAF8F5] rounded-xl border border-[#1B3E09]/15">
+                      <button
+                        type="button"
+                        onClick={() => setSubscriptionPlan('monthly')}
+                        className={`flex-1 py-2 px-3 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                          subscriptionPlan === 'monthly'
+                            ? 'bg-[#1B3E09] text-[#EBF3EC] shadow-xs'
+                            : 'text-[#1B3E09]/70 hover:text-[#1B3E09]'
+                        }`}
+                      >
+                        Monthly ($5/mo)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSubscriptionPlan('yearly')}
+                        className={`flex-1 py-2 px-3 rounded-lg text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                          subscriptionPlan === 'yearly'
+                            ? 'bg-[#1B3E09] text-[#EBF3EC] shadow-xs'
+                            : 'text-[#1B3E09]/70 hover:text-[#1B3E09]'
+                        }`}
+                      >
+                        <span>Yearly ($54/yr)</span>
+                        <span className="text-[10px] px-1.5 py-0.2 rounded font-extrabold bg-[#EBF3EC] text-[#1B3E09]">
+                          Save 10%
+                        </span>
+                      </button>
+                    </div>
+
                     <div className="p-4 sm:p-5 rounded-2xl bg-white border-2 border-[#1B3E09]/15 shadow-xs relative overflow-hidden">
                       <div className="flex items-start justify-between gap-3 mb-2">
                         <div>
@@ -2048,23 +2167,30 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                           </h4>
                         </div>
                         <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-[#1B3E09] text-[#EBF3EC] shrink-0">
-                          Active Plan
+                          {subscriptionPlan === 'yearly' ? '$54 / year' : '$5 / month'}
                         </span>
                       </div>
 
                       {/* Price Display */}
                       <div className="flex items-baseline gap-2 my-2.5 pt-1.5 border-t border-[#1B3E09]/10">
                         <span className="text-3xl sm:text-4xl font-black font-mono text-[#1B3E09] tracking-tight">
-                          $5
+                          {subscriptionPlan === 'yearly' ? '$54' : '$5'}
                         </span>
                         <span className="text-xs sm:text-sm font-bold text-[#1B3E09]/70 uppercase tracking-wide">
-                          / month
+                          / {subscriptionPlan === 'yearly' ? 'year' : 'month'}
                         </span>
+                        {subscriptionPlan === 'yearly' && (
+                          <span className="text-xs font-bold text-[#1B3E09]/60">
+                            ($4.50/mo equivalent)
+                          </span>
+                        )}
                       </div>
 
                       {/* Required statement */}
                       <p className="text-xs font-semibold text-[#1B3E09]/85 leading-relaxed bg-[#EBF3EC]/60 px-3 py-2 rounded-xl border border-[#1B3E09]/10">
-                        Billed automatically every month until you cancel.
+                        {subscriptionPlan === 'yearly'
+                          ? 'Billed automatically every year until you cancel.'
+                          : 'Billed automatically every month until you cancel.'}
                       </p>
 
                       {/* Quick benefits */}
@@ -2090,7 +2216,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       className="w-full py-3.5 px-4 rounded-xl bg-[#1B3E09] hover:bg-[#2A5C14] text-white font-black text-sm sm:text-base flex items-center justify-center gap-2 cursor-pointer shadow-md active:scale-98 transition-all"
                     >
                       <CreditCard className="w-4 h-4 shrink-0" />
-                      <span>Subscribe for $5/month</span>
+                      <span>{subscriptionPlan === 'yearly' ? 'Subscribe for $54/year' : 'Subscribe for $5/month'}</span>
                     </button>
                   </div>
                 </div>
@@ -2190,6 +2316,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       <SubscriptionCheckoutModal
         isOpen={checkoutModalOpen}
         onClose={() => setCheckoutModalOpen(false)}
+        initialPlan={subscriptionPlan}
         userPhone={phoneNumber ? `${phoneCountryCode}${phoneNumber}` : undefined}
         userName={name || undefined}
         userToken={userToken || getStoredToken() || undefined}

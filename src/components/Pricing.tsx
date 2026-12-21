@@ -3,17 +3,20 @@ import {
   Check,
   ShieldCheck,
   ArrowRight,
+  Clock,
 } from 'lucide-react';
 import { ScrollReveal } from './ScrollReveal';
+import { OnboardingData } from '../types';
 
 interface PricingProps {
-  onOpenFunnel: () => void;
+  onOpenFunnel: (prefill?: Partial<OnboardingData>) => void;
 }
 
 export const Pricing: React.FC<PricingProps> = ({ onOpenFunnel }) => {
   const sectionRef = useRef<HTMLElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const [isInView, setIsInView] = useState<boolean>(false);
+  const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'yearly'>('monthly');
 
   useEffect(() => {
     // Gentle scroll reveal observer
@@ -60,7 +63,7 @@ export const Pricing: React.FC<PricingProps> = ({ onOpenFunnel }) => {
         <ScrollReveal delay={0} distance={18}>
           <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-10">
             <h2 className="sr-only">Pricing</h2>
-            {/* CSS Selector 6: Pricing intro text with gentle scroll reveal styling */}
+            {/* Pricing intro text */}
             <p
               style={{
                 transitionDelay: isInView ? '100ms' : '0ms',
@@ -69,13 +72,13 @@ export const Pricing: React.FC<PricingProps> = ({ onOpenFunnel }) => {
                 isInView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
               }`}
             >
-              Experience complete WhatsApp & Telegram nutrition tracking free for 5 days. Continue seamlessly for just $5/month, with zero commitments and 1-tap cancellation.
+              Experience complete WhatsApp & Telegram nutrition tracking free for 5 days. Choose Monthly ($5/mo) or Yearly ($54/yr) with zero commitments and 1-tap cancellation anytime.
             </p>
           </div>
         </ScrollReveal>
 
         {/* ========================================================= */}
-        {/* SINGLE PLAN CARD (מסלול תוכנית 1) WITH GENTLE SCROLL REVEAL*/}
+        {/* SUBSCRIPTION PLAN CARD WITH GENTLE SCROLL REVEAL          */}
         {/* ========================================================= */}
         <div
           ref={cardRef}
@@ -85,7 +88,6 @@ export const Pricing: React.FC<PricingProps> = ({ onOpenFunnel }) => {
               : 'opacity-0 translate-y-8 scale-[0.98]'
           }`}
         >
-          {/* CSS selector 1: Georgia font applied directly, with gentle hover elevation & soft shadow */}
           <div
             style={{ fontFamily: 'Georgia, serif' }}
             className="rounded-2xl sm:rounded-[36px] bg-gradient-to-b from-white via-white to-[#F9FBF9] border border-[#1B3E09]/15 p-4 sm:p-8 md:p-10 shadow-[0_22px_60px_-15px_rgba(27,62,9,0.08),0_4px_16px_rgba(27,62,9,0.03)] relative overflow-hidden transition-all duration-300 ease-out hover:border-[#1B3E09]/30 hover:shadow-[0_28px_70px_-15px_rgba(27,62,9,0.13)] hover:-translate-y-1"
@@ -116,90 +118,216 @@ export const Pricing: React.FC<PricingProps> = ({ onOpenFunnel }) => {
               </p>
             </div>
 
-            {/* 2-Stage Pricing Progression: Visual Connected Flow */}
-            <div className="relative z-10 mb-6 sm:mb-7 p-3 sm:p-5 rounded-2xl bg-[#FAF8F5] border border-[#1B3E09]/10 shadow-inner">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 relative">
-                {/* Stage 1: 5 Days Free - Gentle scroll entrance + hover/active tactile response */}
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={onOpenFunnel}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onOpenFunnel();
-                    }
-                  }}
-                  style={{
-                    transitionDelay: isInView ? '140ms' : '0ms',
-                  }}
-                  className={`p-3.5 sm:p-5 rounded-xl bg-white border border-[#1B3E09]/10 shadow-2xs flex flex-col justify-between transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer group hover:-translate-y-1 hover:shadow-xl hover:shadow-[#1B3E09]/10 hover:border-[#1B3E09]/30 active:scale-[0.98] active:translate-y-0 ${
-                    isInView
-                      ? 'opacity-100 translate-y-0 scale-100'
-                      : 'opacity-0 translate-y-3.5 scale-[0.98]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[11px] font-black uppercase tracking-wider text-[#1B3E09]/70 group-hover:text-[#1B3E09] transition-colors">
-                      Step 1 · Free Trial
-                    </span>
-                    <span className="text-[10px] font-extrabold uppercase tracking-wide bg-[#EBF3EC] text-[#1B3E09] px-2 py-0.5 rounded-md transition-all duration-300 group-hover:bg-[#1B3E09] group-hover:text-white">
-                      First 5 Days
-                    </span>
-                  </div>
-                  <div className="flex items-baseline gap-2 my-1">
-                    <span className="text-4xl sm:text-5xl font-black font-mono text-[#1B3E09] tracking-tight group-hover:scale-[1.02] transition-transform origin-left">
-                      $0
-                    </span>
-                    <span className="text-xs font-bold text-[#1B3E09]/70 uppercase tracking-wide">
-                      for 5 days
-                    </span>
-                  </div>
-                  <p className="text-[11.5px] text-[#1B3E09]/80 font-semibold mt-1">
-                    ✓ No credit card required upfront
-                  </p>
+            {/* Subscription Options Selection (Selector 1) */}
+            <div className="relative z-10 mb-6 sm:mb-7 p-3.5 sm:p-5 rounded-2xl bg-[#FAF8F5] border border-[#1B3E09]/15 shadow-inner">
+              {/* Header with Plan Switcher */}
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-[#1B3E09]/10">
+                <div>
+                  <span className="text-[11px] font-black uppercase tracking-wider text-[#1B3E09]/75 block">
+                    Choose Your Subscription Plan
+                  </span>
+                  <span className="text-xs text-[#1B3E09]/65 font-medium">
+                    Both options include an unrestricted 5-day free trial
+                  </span>
                 </div>
 
-                {/* Stage 2: Monthly Continuation (CSS selector 1) - Gentle scroll entrance + hover/active tactile response */}
+                {/* Plan Toggle Switch */}
+                <div className="inline-flex items-center bg-white p-1 rounded-xl border border-[#1B3E09]/15 shadow-2xs self-end sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPlan('monthly')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                      selectedPlan === 'monthly'
+                        ? 'bg-[#1B3E09] text-[#EBF3EC] shadow-xs'
+                        : 'text-[#1B3E09]/70 hover:text-[#1B3E09]'
+                    }`}
+                  >
+                    Monthly
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPlan('yearly')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+                      selectedPlan === 'yearly'
+                        ? 'bg-[#1B3E09] text-[#EBF3EC] shadow-xs'
+                        : 'text-[#1B3E09]/70 hover:text-[#1B3E09]'
+                    }`}
+                  >
+                    <span>Yearly</span>
+                    <span className="text-[10px] px-1.5 py-0.2 rounded font-extrabold bg-[#EBF3EC] text-[#1B3E09]">
+                      Save 10%
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Side-by-Side Plans */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 relative">
+                {/* 1. MONTHLY PLAN */}
                 <div
                   role="button"
                   tabIndex={0}
-                  onClick={onOpenFunnel}
+                  onClick={() => setSelectedPlan('monthly')}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      onOpenFunnel();
+                      setSelectedPlan('monthly');
                     }
                   }}
-                  style={{
-                    transitionDelay: isInView ? '260ms' : '0ms',
-                  }}
-                  className={`p-3.5 sm:p-5 rounded-xl bg-[#EBF3EC]/50 border border-[#1B3E09]/15 shadow-2xs flex flex-col justify-between transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer group hover:-translate-y-1 hover:shadow-xl hover:shadow-[#1B3E09]/15 hover:border-[#1B3E09]/40 hover:bg-[#EBF3EC]/85 active:scale-[0.98] active:translate-y-0 ${
-                    isInView
-                      ? 'opacity-100 translate-y-0 scale-100'
-                      : 'opacity-0 translate-y-3.5 scale-[0.98]'
+                  className={`p-4 sm:p-5 rounded-2xl border-2 transition-all duration-300 cursor-pointer flex flex-col justify-between relative group ${
+                    selectedPlan === 'monthly'
+                      ? 'bg-white border-[#1B3E09] shadow-md shadow-[#1B3E09]/10 ring-2 ring-[#1B3E09]/20 -translate-y-0.5'
+                      : 'bg-white/70 hover:bg-white border-[#1B3E09]/15 shadow-2xs hover:border-[#1B3E09]/30'
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[11px] font-black uppercase tracking-wider text-[#1B3E09] group-hover:text-[#2A5C14] transition-colors">
-                      Step 2 · Full Access
-                    </span>
-                    <span className="text-[10px] font-extrabold uppercase tracking-wide bg-[#1B3E09] text-[#EBF3EC] px-2 py-0.5 rounded-md transition-all duration-300 group-hover:scale-105 group-hover:bg-[#2A5C14] shadow-2xs">
-                      Ongoing
-                    </span>
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-2">
+                        <div
+                          className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-colors ${
+                            selectedPlan === 'monthly'
+                              ? 'border-[#1B3E09] bg-[#1B3E09]'
+                              : 'border-[#1B3E09]/30 bg-transparent'
+                          }`}
+                        >
+                          {selectedPlan === 'monthly' && (
+                            <div className="w-1.5 h-1.5 rounded-full bg-white" />
+                          )}
+                        </div>
+                        <span className="text-xs font-black uppercase tracking-wider text-[#1B3E09]">
+                          Monthly Plan
+                        </span>
+                      </div>
+                      <span className={`text-[10px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-md ${
+                        selectedPlan === 'monthly'
+                          ? 'bg-[#1B3E09] text-[#EBF3EC]'
+                          : 'bg-[#EBF3EC] text-[#1B3E09]'
+                      }`}>
+                        5-Day Free Trial
+                      </span>
+                    </div>
+
+                    {/* Price display */}
+                    <div className="my-2">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-3xl sm:text-4xl font-black font-mono text-[#1B3E09] tracking-tight">
+                          $5
+                        </span>
+                        <span className="text-xs font-bold text-[#1B3E09]/70 uppercase tracking-wide">
+                          / month
+                        </span>
+                      </div>
+                      <p className="text-[11px] font-semibold text-[#1B3E09]/80 mt-1">
+                        after the 5-day free trial ($0 today)
+                      </p>
+                    </div>
+
+                    {/* Feature bullets */}
+                    <div className="space-y-1.5 pt-2 border-t border-[#1B3E09]/10 text-xs text-[#1B3E09]/85 font-medium">
+                      <div className="flex items-center gap-1.5">
+                        <Check className="w-3.5 h-3.5 text-[#1B3E09] shrink-0" />
+                        <span>Automatic recurring monthly billing</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Check className="w-3.5 h-3.5 text-[#1B3E09] shrink-0" />
+                        <span>Cancel anytime with 1 tap</span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="flex items-baseline gap-2 my-1">
-                    <span className="text-4xl sm:text-5xl font-black font-mono text-[#1B3E09] tracking-tight group-hover:scale-[1.02] transition-transform origin-left">
-                      $5
-                    </span>
-                    <span className="text-xs font-bold text-[#1B3E09]/70 uppercase tracking-wide">
-                      / month
-                    </span>
+
+                  <div className="mt-3 pt-2 flex items-center justify-between text-[11px] font-bold text-[#1B3E09]">
+                    <span>{selectedPlan === 'monthly' ? '✓ Plan Selected' : 'Click to Select'}</span>
+                    <span className="text-[#1B3E09]/60">5 days free</span>
                   </div>
-                  <p className="text-[11.5px] text-[#1B3E09]/80 font-semibold mt-1">
-                    ✓ Cancel anytime in 1 click
-                  </p>
                 </div>
+
+                {/* 2. YEARLY PLAN */}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSelectedPlan('yearly')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedPlan('yearly');
+                    }
+                  }}
+                  className={`p-4 sm:p-5 rounded-2xl border-2 transition-all duration-300 cursor-pointer flex flex-col justify-between relative group ${
+                    selectedPlan === 'yearly'
+                      ? 'bg-white border-[#1B3E09] shadow-md shadow-[#1B3E09]/10 ring-2 ring-[#1B3E09]/20 -translate-y-0.5'
+                      : 'bg-white/70 hover:bg-white border-[#1B3E09]/15 shadow-2xs hover:border-[#1B3E09]/30'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-2">
+                        <div
+                          className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-colors ${
+                            selectedPlan === 'yearly'
+                              ? 'border-[#1B3E09] bg-[#1B3E09]'
+                              : 'border-[#1B3E09]/30 bg-transparent'
+                          }`}
+                        >
+                          {selectedPlan === 'yearly' && (
+                            <div className="w-1.5 h-1.5 rounded-full bg-white" />
+                          )}
+                        </div>
+                        <span className="text-xs font-black uppercase tracking-wider text-[#1B3E09]">
+                          Yearly Plan
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-md bg-[#1B3E09] text-[#EBF3EC]">
+                        Save 10%
+                      </span>
+                    </div>
+
+                    {/* Price display */}
+                    <div className="my-2">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-3xl sm:text-4xl font-black font-mono text-[#1B3E09] tracking-tight">
+                          $54
+                        </span>
+                        <span className="text-xs font-bold text-[#1B3E09]/70 uppercase tracking-wide">
+                          / year
+                        </span>
+                        <span className="text-[10px] font-bold text-[#1B3E09]/60">
+                          ($4.50/mo)
+                        </span>
+                      </div>
+                      <p className="text-[11px] font-semibold text-[#1B3E09]/80 mt-1">
+                        after the 5-day free trial ($0 today)
+                      </p>
+                    </div>
+
+                    {/* Feature bullets */}
+                    <div className="space-y-1.5 pt-2 border-t border-[#1B3E09]/10 text-xs text-[#1B3E09]/85 font-medium">
+                      <div className="flex items-center gap-1.5">
+                        <Check className="w-3.5 h-3.5 text-[#1B3E09] shrink-0" />
+                        <span>Automatic recurring annual billing</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Check className="w-3.5 h-3.5 text-[#1B3E09] shrink-0" />
+                        <span>Cancel anytime with 1 tap</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 pt-2 flex items-center justify-between text-[11px] font-bold text-[#1B3E09]">
+                    <span>{selectedPlan === 'yearly' ? '✓ Plan Selected' : 'Click to Select'}</span>
+                    <span className="text-[#1B3E09]/60">5 days free</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Automatic Billing After Free Trial Transparency Notice */}
+              <div className="mt-3.5 p-3 rounded-xl bg-white/90 border border-[#1B3E09]/10 text-[11.5px] text-[#1B3E09]/85 space-y-1">
+                <div className="flex items-center gap-1.5 font-black text-[#1B3E09]">
+                  <Clock className="w-3.5 h-3.5 text-[#1B3E09]" />
+                  <span>Automatic Billing After The 5-Day Free Trial</span>
+                </div>
+                <p className="leading-relaxed">
+                  Apply the same 5-day trial to both plans. You select your plan, start your 5-day free trial, and your selected subscription plan is saved to your account. At the end of the 5-day trial, the payment provider automatically charges you according to your selected plan (<strong>{selectedPlan === 'monthly' ? 'Monthly: $5' : 'Yearly: $54'}</strong>). Billing continues automatically according to the selected billing interval until you cancel. Cancel anytime with zero commitment.
+                </p>
               </div>
             </div>
 
@@ -213,7 +341,10 @@ export const Pricing: React.FC<PricingProps> = ({ onOpenFunnel }) => {
                 { bold: 'Instant meal analysis', text: 'via camera photos, voice notes & text' },
                 { bold: 'Personalized BMR & target macros', text: 'customized to your goals' },
                 { bold: 'Daily live budget progress', text: 'and responsive coaching tips' },
-                { bold: 'Seamless continuation for $5/mo', text: 'with 1-click cancellation anytime' },
+                {
+                  bold: selectedPlan === 'monthly' ? 'Continuation for $5/mo' : 'Continuation for $54/yr ($4.50/mo)',
+                  text: 'with 1-click cancellation anytime',
+                },
                 { bold: 'Zero upfront risk', text: '— test everything before paying anything' },
               ].map((item, i) => (
                 <div
@@ -237,15 +368,17 @@ export const Pricing: React.FC<PricingProps> = ({ onOpenFunnel }) => {
               ))}
             </div>
 
-            {/* Call to Action Button - Gentle hover elevation & active press feedback */}
+            {/* Call to Action Button */}
             <div className="relative z-10">
               <div className="flex justify-center">
                 <button
                   type="button"
-                  onClick={onOpenFunnel}
+                  onClick={() => onOpenFunnel({ subscriptionPlan: selectedPlan })}
                   className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3 sm:px-8 sm:py-3.5 rounded-xl font-extrabold text-xs sm:text-sm text-[#EBF3EC] bg-[#1B3E09] hover:bg-[#2A5C14] hover:text-white shadow-sm hover:shadow-md shadow-[#1B3E09]/15 hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 ease-out cursor-pointer group border border-[#1B3E09]/15 select-none tracking-wide text-center"
                 >
-                  <span>Start Your 5-Day Free Trial</span>
+                  <span>
+                    Start 5-Day Free Trial • {selectedPlan === 'monthly' ? '$5/mo' : '$54/yr'} after trial
+                  </span>
                   <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform duration-200 ease-out shrink-0" />
                 </button>
               </div>
@@ -254,7 +387,7 @@ export const Pricing: React.FC<PricingProps> = ({ onOpenFunnel }) => {
                 <span>•</span>
                 <span className="transition-colors hover:text-[#1B3E09]">✓ Instant WhatsApp Setup</span>
                 <span>•</span>
-                <span className="transition-colors hover:text-[#1B3E09]">✓ No Card Needed</span>
+                <span className="transition-colors hover:text-[#1B3E09]">✓ No Card Needed Upfront</span>
               </div>
             </div>
           </div>

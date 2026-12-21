@@ -261,7 +261,7 @@ export function App() {
       !('nativeEvent' in prefill) &&
       !('target' in prefill) &&
       !('preventDefault' in prefill) &&
-      ('targetDailyCalories' in prefill || 'weightKg' in prefill || 'age' in prefill || 'sex' in prefill)
+      ('targetDailyCalories' in prefill || 'weightKg' in prefill || 'age' in prefill || 'sex' in prefill || 'subscriptionPlan' in prefill)
     ) {
       setPrefilledData(prefill as Partial<OnboardingData>);
     } else {
